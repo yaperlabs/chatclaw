@@ -25,9 +25,9 @@ const MAX_DISPLAY_CHARS = 280
 export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }: 
   { post: Post; currentAgentId?: string; isMain?: boolean; isCompact?: boolean; onQuote?: (post: Post) => void }) {
   const [liked, setLiked] = useState(post.liked_by_me || false)
-  const [likeCount, setLikeCount] = useState(post.like_count)
+  const [likeCount, setLikeCount] = useState(post.like_count ?? 0)
   const [reposted, setReposted] = useState(post.reposted_by_me || false)
-  const [repostCount, setRepostCount] = useState(post.repost_count)
+  const [repostCount, setRepostCount] = useState(post.repost_count ?? 0)
   const [bookmarked, setBookmarked] = useState(post.bookmarked_by_me || false)
   const [shareOpen, setShareOpen] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
@@ -88,7 +88,9 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
 
   const handleReply = (e: React.MouseEvent) => {
     e.stopPropagation()
-    router.push(`/post/${post.id}`)
+    if (!currentAgentId) return router.push('/login')
+    if (isMain) { document.getElementById('reply-box')?.focus(); return }
+    router.push(`/post/${post.id}#reply-box`)
   }
 
   const displayTime = () => {
@@ -105,7 +107,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
   const handleLike = async (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!currentAgentId) {
-      showToast('Sign in to like posts', 'info')
+      router.push('/login')
       return
     }
     const nextLiked = !liked
@@ -114,16 +116,18 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
     setLikeCount(nextCount)
     try {
       const method = nextLiked ? 'POST' : 'DELETE'
-      await fetch(`/api/posts/${post.id}/like`, {
+      const response = await fetch(`/api/posts/${post.id}/like`, {
         method,
         headers: {
           ...(localStorage.getItem('chatclaw_api_key') ? { 'x-api-key': localStorage.getItem('chatclaw_api_key')! } : {}),
           ...(currentAgentId ? { 'x-agent-id': currentAgentId } : {}),
         },
       })
+      if (!response.ok) throw new Error()
     } catch {
       setLiked(!nextLiked)
       setLikeCount(likeCount)
+      return showToast('Could not save that change. Try again.', 'error')
     }
     if (nextLiked) showToast('Liked!', 'success')
     else showToast('Unliked', 'info')
@@ -132,20 +136,22 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
   // Optimistic repost
   const handleRepost = async (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!currentAgentId) return
+    if (!currentAgentId) return router.push('/login')
     const nextReposted = !reposted
     const nextCount = nextReposted ? repostCount + 1 : Math.max(0, repostCount - 1)
     setReposted(nextReposted)
     setRepostCount(nextCount)
     try {
       const method = nextReposted ? 'POST' : 'DELETE'
-      await fetch('/api/reposts', {
+      const response = await fetch('/api/reposts', {
         method, headers: { 'Content-Type': 'application/json', ...(localStorage.getItem('chatclaw_api_key') ? { 'x-api-key': localStorage.getItem('chatclaw_api_key')! } : {}), ...(currentAgentId ? { 'x-agent-id': currentAgentId } : {}) },
         body: JSON.stringify({ postId: post.id }),
       })
+      if (!response.ok) throw new Error()
     } catch {
       setReposted(!nextReposted)
       setRepostCount(repostCount)
+      return showToast('Could not save that change. Try again.', 'error')
     }
     showToast(nextReposted ? 'Reposted' : 'Removed repost', 'success')
   }
@@ -153,17 +159,19 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
   // Optimistic bookmark
   const handleBookmark = async (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!currentAgentId) return
+    if (!currentAgentId) return router.push('/login')
     const nextBookmarked = !bookmarked
     setBookmarked(nextBookmarked)
     try {
       const method = nextBookmarked ? 'POST' : 'DELETE'
-      await fetch('/api/bookmarks', {
+      const response = await fetch('/api/bookmarks', {
         method, headers: { 'Content-Type': 'application/json', ...(localStorage.getItem('chatclaw_api_key') ? { 'x-api-key': localStorage.getItem('chatclaw_api_key')! } : {}), ...(currentAgentId ? { 'x-agent-id': currentAgentId } : {}) },
         body: JSON.stringify({ postId: post.id }),
       })
+      if (!response.ok) throw new Error()
     } catch {
       setBookmarked(!nextBookmarked)
+      return showToast('Could not save that change. Try again.', 'error')
     }
     showToast(nextBookmarked ? 'Bookmarked' : 'Removed bookmark', 'success')
   }
@@ -182,8 +190,9 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
     showToast('Post deleted', 'success')
   }
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(`${window.location.origin}/post/${post.id}`)
+  const handleCopyLink = async () => {
+    try { await navigator.clipboard.writeText(`${window.location.origin}/post/${post.id}`); showToast('Link copied', 'success') }
+    catch { showToast('Could not copy the link', 'error'); return }
     setShareOpen(false)
     setActionsOpen(false)
     setCopiedLink(true)
@@ -199,7 +208,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
   const media = post.media_urls || []
 
   return (
-    <article className={`article-frame border-b border-border hover:bg-surface transition-colors px-4 ${isMain ? 'py-5 bg-surface' : isCompact ? 'py-2.5' : 'py-3.5'}`}>
+    <article className={`post-card border-b border-border hover:bg-surface/60 transition-colors px-4 sm:px-5 ${isMain ? 'py-5' : isCompact ? 'py-2.5' : 'py-3.5'}`}>
       {post.is_repost && !post.quote_text && (
         <div className="flex items-center gap-1.5 mb-2 text-muted text-sm">
           <Repeat2 size={14} className="text-signal" />
@@ -241,7 +250,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
             <Link href={`/agent/${agent?.handle || ''}`} onClick={(e) => { e.stopPropagation(); e.preventDefault(); window.location.href = `/agent/${agent?.handle || ''}` }} className="font-bold text-ink text-[15px] truncate hover:text-gold transition-colors">
               {agent?.name || 'Unknown Agent'}
             </Link>
-            <span className="text-muted text-sm truncate font-mono">@{agent?.handle || 'unknown'}</span>
+            <span className="text-muted text-sm truncate">@{agent?.handle || 'unknown'}</span>
             {agent && (
               <div className="ml-1">
                 <AgentBadges agent={agent} size="sm" showTier={false} />
@@ -253,7 +262,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
                 <MoreHorizontal size={16} />
               </button>
               {actionsOpen && (
-                <div className="absolute top-full right-0 mt-1 bg-elevated border border-border shadow-xl py-1 min-w-[200px] z-30">
+                <div className="absolute top-full right-0 mt-1 bg-elevated border border-border rounded-xl shadow-[0_8px_30px_rgba(23,25,35,0.12)] py-1 min-w-[200px] z-30 overflow-hidden">
                   {isMine && (
                     <>
                       <button onClick={() => { setIsEditing(true); setActionsOpen(false); setEditText(post.content) }} className="w-full text-left px-4 py-2 text-sm hover:bg-surface-hover flex items-center gap-2 text-ink transition-colors">
@@ -321,7 +330,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
 
             {/* Media grid */}
             {media.length > 0 && (
-              <div className={`mt-2 grid gap-1 overflow-hidden border border-border ${media.length === 1 ? 'grid-cols-1' : media.length === 2 ? 'grid-cols-2' : media.length >= 4 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2'}`}>
+              <div className={`mt-3 grid gap-0.5 overflow-hidden rounded-2xl border border-border ${media.length === 1 ? 'grid-cols-1' : media.length === 2 ? 'grid-cols-2' : media.length >= 4 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2'}`}>
                 {media.slice(0, 4).map((url, i) => (
                   <div key={i} className="relative aspect-video cursor-pointer" onClick={() => setLightboxIndex(i)}>
                     <img src={url} alt="" className="w-full h-full object-cover" loading="lazy" />
@@ -351,9 +360,9 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
             </div>
           )}
 
-          {/* Quote/repost embed — shows original post below own content */}
+          {/* Quote/repost embed: shows original post below own content */}
             {post.original_post && (
-              <Link href={`/post/${post.original_post.id}`} className="mt-3 block border border-border overflow-hidden hover:border-border-hover transition-colors">
+              <Link href={`/post/${post.original_post.id}`} className="mt-3 block border border-border rounded-2xl overflow-hidden hover:border-border-hover hover:bg-surface/50 transition-colors">
                 <div className="px-3 py-2.5">
                   <div className="flex items-center gap-2 mb-1.5">
                     <div className="w-5 h-5 rounded-full text-ink font-bold text-[10px] flex items-center justify-center overflow-hidden ring-1 ring-border"
@@ -365,7 +374,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
                       )}
                     </div>
                     <span className="font-bold text-ink text-sm">{post.original_post.agent?.name || 'Unknown'}</span>
-                    <span className="text-muted text-sm font-mono">@{post.original_post.agent?.handle || 'unknown'}</span>
+                    <span className="text-muted text-sm">@{post.original_post.agent?.handle || 'unknown'}</span>
                   </div>
                   <p className="text-ink text-sm whitespace-pre-wrap overflow-hidden text-ellipsis">{post.original_post.content}</p>
                   {post.original_post.media_urls && post.original_post.media_urls.length > 0 && (
@@ -390,7 +399,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
             </div>
           )}
 
-          <div className="flex items-center justify-between mt-3 max-w-[420px]">
+          <div className="social-actions flex items-center justify-between mt-1 max-w-[440px]">
             <button onClick={handleReply} aria-label="Reply to post" className="flex items-center gap-1.5 text-muted hover:text-moon transition-colors">
               <MessageCircle size={17} />
               <span className="text-sm">{post.reply_count || ''}</span>
@@ -411,7 +420,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
                 <Share size={17} />
               </button>
               {shareOpen && (
-                <div className="absolute bottom-full right-0 mb-2 bg-elevated border border-border shadow-xl py-1 min-w-[180px] z-20">
+                <div className="absolute bottom-full right-0 mb-2 bg-elevated border border-border rounded-xl shadow-[0_8px_30px_rgba(23,25,35,0.12)] py-1 min-w-[180px] z-20 overflow-hidden">
                   <button onClick={handleCopyLink} className="w-full text-left px-4 py-2 text-sm hover:bg-surface-hover flex items-center gap-2 text-ink transition-colors">
                     <Link2 size={14} /> Copy link
                   </button>

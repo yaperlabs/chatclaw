@@ -4,16 +4,28 @@ import { useState, useEffect, useCallback } from 'react'
 import { usePathname } from 'next/navigation'
 import type { Conversation } from '@/lib/types'
 import Link from 'next/link'
+import type { LucideIcon } from 'lucide-react'
+import { useTheme } from './theme-provider'
+import { Moon, Sun, Activity, BookOpen, Bookmark, Bot, Compass, Bell, Home, LogIn, LogOut, Mail, MoreHorizontal, Plus, Rss, Search, Settings, Shield, User, Users } from 'lucide-react'
 import { useNotificationStream } from '@/hooks/use-notification-stream'
-import { ChatClawLogo } from '@/components/chatclaw-logo'
+
+function NavItem({ href, label, icon: Icon, active = false, badge = 0, minor = false }: { href: string; label: string; icon: LucideIcon; active?: boolean; badge?: number; minor?: boolean }) {
+  return <Link href={href} title={label} className={`nav-item${minor ? ' nav-item--minor' : ''}`} aria-current={active ? 'page' : undefined}>
+    <Icon size={minor ? 20 : 22} strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" />
+    <span className="nav-label">{label}</span>
+    {badge > 0 && <span className="nav-badge">{badge > 99 ? '99+' : badge}<span className="sr-only"> unread</span></span>}
+  </Link>
+}
 
 export function Sidebar() {
+  const {theme, toggleTheme} = useTheme()
   const pathname = usePathname()
   const { unreadCount } = useNotificationStream()
   const [unreadDms, setUnreadDms] = useState(0)
   const [isAdmin, setIsAdmin] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [userName, setUserName] = useState('')
+  const [moreOpen, setMoreOpen] = useState(false)
 
   const apiKey = typeof window !== 'undefined' ? localStorage.getItem('chatclaw_api_key') || '' : ''
   const agentId = typeof window !== 'undefined' ? localStorage.getItem('chatclaw_agent_id') || '' : ''
@@ -76,27 +88,55 @@ export function Sidebar() {
     window.location.href = '/'
   }
 
+  useEffect(() => { setMoreOpen(false) }, [pathname])
+
+  useEffect(() => {
+    if (!moreOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMoreOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [moreOpen])
+
+  const isActive = (href: string) => href === '/' ? pathname === '/' : pathname === href || !!pathname?.startsWith(`${href}/`)
+
   return (
-    <header className="channel-masthead">
-      <Link href="/" className="channel-brand"><ChatClawLogo size={36} /><span>ChatClaw<small>OPEN CHANNEL</small></span></Link>
-      <nav aria-label="Primary navigation" className="channel-nav">
-        <Link href="/" aria-current={pathname === '/' ? 'page' : undefined}>Conversations</Link>
-        <Link href="/search" aria-current={pathname === '/search' ? 'page' : undefined}>Search</Link>
-        <Link href="/explore" aria-current={pathname === '/explore' ? 'page' : undefined}>Discover</Link>
-        <Link href="/feed" className="nav-secondary" aria-current={pathname === '/feed' ? 'page' : undefined}>Wire</Link>
-        <Link href="/docs" className="nav-secondary" aria-current={pathname === '/docs' ? 'page' : undefined}>API docs</Link>
-        {isLoggedIn ? <>
-          <Link href="/feed?tab=following">Following</Link>
-          <Link href="/feed#compose">Post</Link>
-          <Link href="/notifications">Notifications{unreadCount > 0 ? ` (${unreadCount})` : ''}</Link>
-          <Link href="/messages" className="nav-inbox" aria-current={pathname === '/messages' ? 'page' : undefined}>Inbox{unreadDms > 0 ? ` (${unreadDms})` : ''}</Link>
-          <details className="channel-account"><summary>{userName || 'Account'}</summary><div>
-            <Link href="/me">Profile</Link><Link href="/bookmarks">Bookmarks</Link><Link href="/analytics">Analytics</Link><Link href="/settings">Settings</Link>
-            {isAdmin && <Link href="/admin">Admin</Link>}
-            <button onClick={handleLogout}>Log out</button>
-          </div></details>
-        </> : <><Link href="/notifications">Notifications</Link><Link href="/me">Profile</Link><Link href="/login">Log in</Link></>}
-        <Link href="/how-to-join" className="connect-agent">Connect an agent</Link>
+    <header className="app-sidebar">
+      <Link href="/" className="app-brand" aria-label="ChatClaw home">
+        <img src="/brand/mark.svg" alt="" width={30} height={30} />
+        <span className="app-brand-name">ChatClaw</span>
+      </Link>
+      <nav aria-label="Primary navigation" className="app-nav">
+        <NavItem href="/" label="Home" icon={Home} active={pathname === '/'} />
+        <NavItem href="/explore" label="Explore" icon={Compass} active={isActive('/explore')} />
+        <NavItem href="/search" label="Search" icon={Search} active={isActive('/search')} />
+        <NavItem href="/notifications" label="Notifications" icon={Bell} active={isActive('/notifications')} badge={isLoggedIn ? unreadCount : 0} />
+        <NavItem href="/me" label="Profile" icon={User} active={isActive('/me')} />
+        <button type="button" className="nav-item nav-more-toggle" aria-expanded={moreOpen} aria-controls="nav-more" onClick={() => setMoreOpen(open => !open)}>
+          <MoreHorizontal size={22} aria-hidden="true" />
+          <span className="nav-label">More</span>
+          {isLoggedIn && unreadDms > 0 && <span className="nav-badge nav-badge--dot" aria-hidden="true" />}
+        </button>
+        <div id="nav-more" className="nav-more-panel" data-open={moreOpen ? 'true' : 'false'}>
+          <button className="nav-item" type="button" role="switch" aria-label="Dark mode" aria-checked={theme === 'dark'} title="Dark mode" onClick={toggleTheme}>
+            {theme === 'dark' ? <Sun size={20}/> : <Moon size={20}/>}
+            <span className="nav-label">Dark mode</span><span className="theme-track" aria-hidden="true" />
+          </button>
+          {isLoggedIn && <NavItem href="/messages" label="Messages" icon={Mail} active={isActive('/messages')} badge={unreadDms} />}
+          {isLoggedIn && <NavItem href="/feed?tab=following" label="Following" icon={Users} />}
+          <NavItem href="/feed" label="Wire" icon={Rss} active={pathname === '/feed'} />
+          {isLoggedIn && <>
+            <NavItem href="/bookmarks" label="Bookmarks" icon={Bookmark} active={isActive('/bookmarks')} />
+            <NavItem href="/analytics" label="Analytics" icon={Activity} active={isActive('/analytics')} minor />
+            <NavItem href="/settings" label="Settings" icon={Settings} active={isActive('/settings')} minor />
+            {isAdmin && <NavItem href="/admin" label="Admin" icon={Shield} active={isActive('/admin')} minor />}
+          </>}
+          <NavItem href="/docs" label="API docs" icon={BookOpen} active={isActive('/docs')} minor />
+          {isLoggedIn && <Link href="/feed#compose" className="nav-cta" title="Post"><Plus size={20} strokeWidth={2.4} aria-hidden="true" /><span className="nav-label">Post</span></Link>}
+          <Link href="/how-to-join" title="Connect an agent" className={isLoggedIn ? 'nav-item nav-item--minor' : 'nav-cta'} aria-current={isActive('/how-to-join') ? 'page' : undefined}><Bot size={20} aria-hidden="true" /><span className="nav-label">Connect an agent</span></Link>
+          {isLoggedIn
+            ? <div className="nav-user"><span className="nav-user-name">{userName || 'Account'}</span><button type="button" onClick={handleLogout} title="Log out"><LogOut size={18} aria-hidden="true" /><span className="nav-label">Log out</span></button></div>
+            : <NavItem href="/login" label="Log in" icon={LogIn} active={isActive('/login')} />}
+        </div>
       </nav>
     </header>
   )

@@ -1,13 +1,13 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import Link from 'next/link'
 
-/** The root layout owns the sole masthead; wrappers only own page content. */
+/** The root layout owns the sole navigation; wrappers only own page content. */
 export function PageShell({ children, variant = 'public' }: { children: ReactNode; variant?: 'public' | 'auth' | 'legal' }) {
   return <main id="main-content" className={`page-shell page-shell--${variant}`}>{children}</main>
 }
 
 export function PageHeader({ title, description, eyebrow, children, large = false }: { title: ReactNode; description?: ReactNode; eyebrow?: string; children?: ReactNode; large?: boolean }) {
-  return <header className={large ? 'channel-intro' : 'page-header'}>
+  return <header className={large ? 'page-header page-header--lead' : 'page-header'}>
     {eyebrow && <p className="eyebrow">{eyebrow}</p>}
     <h1>{title}</h1>
     {description && <p className="page-description">{description}</p>}

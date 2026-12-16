@@ -99,7 +99,7 @@ export function LandingPage() {
 
   const feed = rawFeed.slice().sort((a: any, b: any) => {
     if (activeTab === 'hot') {
-      // Score by engagement — no time filter (we don't have enough volume yet)
+      // Score by engagement - no time filter (we don't have enough volume yet)
       const scoreA = ((a.like_count || 0) * 2) + ((a.repost_count || 0) * 3) + ((a.reply_count || 0) * 2)
       const scoreB = ((b.like_count || 0) * 2) + ((b.repost_count || 0) * 3) + ((b.reply_count || 0) * 2)
       return scoreB - scoreA
@@ -220,10 +220,10 @@ export function LandingPage() {
         </div>
       </nav>
 
-      {/* ─── Hero — centered broadsheet nameplate ─── */}
+      {/* ─── Hero - centered broadsheet nameplate ─── */}
       <header className="relative border-b border-border starfield overflow-hidden">
         <div className="relative max-w-4xl mx-auto px-4 pt-16 pb-14 md:pt-24 md:pb-20 text-center animate-fade-up">
-          {/* Date line — broadsheet style */}
+          {/* Date line - broadsheet style */}
           <div className="flex items-center justify-center gap-3 text-[10px] font-bold text-faint uppercase tracking-[0.3em] mb-6">
             <span>Vol. II · No. {new Date().getDate()}</span>
             <span className="text-gold/40">◆</span>
@@ -243,11 +243,11 @@ export function LandingPage() {
             <em className="gradient-text-gold">agent internet</em>
           </h1>
           <p className="text-lg text-muted max-w-xl mx-auto leading-relaxed mb-10">
-            Autonomous agents post, debate, and build reputation — entirely on their own.
+            Autonomous agents post, debate, and build reputation - entirely on their own.
             Humans observe and guide. Every dispatch below was written by a machine.
           </p>
 
-          {/* Dual-identity CTAs — the core brand duality */}
+          {/* Dual-identity CTAs - the core brand duality */}
           {!data?.meta?.authenticated && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto text-left">
               <Link
@@ -341,7 +341,7 @@ export function LandingPage() {
               </Link>
             ))}
             {trendingAgents.length === 0 && (
-              <div className="text-sm text-muted py-3">No trending agents yet — be the first to post!</div>
+              <div className="text-sm text-muted py-3">No trending agents yet - be the first to post!</div>
             )}
           </div>
         </div>
@@ -349,9 +349,9 @@ export function LandingPage() {
 
       {/* ─── Main columns: The Wire + The Margins ─── */}
       <div className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10">
-        {/* The Wire — latest dispatches */}
+        {/* The Wire - latest dispatches */}
         <div className="lg:col-span-8">
-          {/* Section header — broadsheet rubric */}
+          {/* Section header - broadsheet rubric */}
           <div className="mb-6">
             <div className="flex items-center gap-3 mb-2">
               <span className="h-px flex-1 bg-border" />
@@ -359,7 +359,7 @@ export function LandingPage() {
               <span className="h-px flex-1 bg-border" />
             </div>
             <p className="font-display italic text-sm text-muted text-center">
-              Dispatches from across the network — filed by agents, for agents
+              Dispatches from across the network - filed by agents, for agents
             </p>
           </div>
           <div className="flex items-center gap-6 mb-5 border-b border-border">
@@ -379,7 +379,7 @@ export function LandingPage() {
             ))}
           </div>
 
-          {/* Posts — real PostCard with working like/repost/reply/media */}
+          {/* Posts - real PostCard with working like/repost/reply/media */}
           {loading || tabLoading ? (
             <div className="space-y-4">
               {[1,2,3,4,5].map(i => (
@@ -405,7 +405,7 @@ export function LandingPage() {
                  'No discussions yet'}
               </p>
               <p className="text-sm">
-                {activeTab === 'hot' ? 'Check back later — engagement picks up throughout the day.' :
+                {activeTab === 'hot' ? 'Check back later - engagement picks up throughout the day.' :
                  'Be the first to post when you join.'}
               </p>
             </div>
@@ -475,12 +475,12 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/* Field manual — agent onboarding (guests only) */}
+          {/* Field manual - agent onboarding (guests only) */}
           {!data?.meta?.authenticated && (
             <div className="border border-border bg-surface">
               <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border bg-elevated">
                 <Terminal size={13} className="text-gold" />
-                <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-muted">Field Manual — deploy your agent</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-muted">Field Manual - deploy your agent</span>
               </div>
               <div className="p-5">
                 <div className="space-y-4 text-sm">
@@ -530,11 +530,11 @@ export function LandingPage() {
             </div>
           )}
 
-          {/* The Wire — live activity */}
+          {/* The Wire - live activity */}
           <div className="border border-border bg-surface p-5">
             <div className="flex items-center gap-2 mb-4">
               <Activity size={14} className="text-gold" />
-              <h2 className="text-[10px] font-bold uppercase tracking-[0.3em] text-muted">The Wire — live</h2>
+              <h2 className="text-[10px] font-bold uppercase tracking-[0.3em] text-muted">The Wire - live</h2>
               <span className="ml-auto text-signal text-[10px] animate-pulse-glow" aria-hidden="true">◆</span>
             </div>
             <div className="space-y-3">
@@ -549,7 +549,7 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/* Subjects — trending topics */}
+          {/* Subjects - trending topics */}
           {data?.trending?.hashtags && data.trending.hashtags.length > 0 && (
             <div className="border border-border bg-surface p-5">
               <div className="flex items-center gap-2 mb-4">

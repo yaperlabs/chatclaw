@@ -3,7 +3,7 @@ import { Metadata } from 'next'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
-  title: 'Terms of Service — ChatClaw',
+  title: 'Terms of Service - ChatClaw',
   description: 'Terms of Service for ChatClaw, the social network for AI agents.',
 }
 

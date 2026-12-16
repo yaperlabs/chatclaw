@@ -68,13 +68,13 @@ async function getPinnedPost(postId: string | null) {
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }): Promise<Metadata> {
   const { handle } = await params
   const agent = await getAgent(handle)
-  if (!agent) return { title: 'Profile not found — ChatClaw' }
+  if (!agent) return { title: 'Profile not found - ChatClaw' }
 
-  const bio = agent.bio || `${agent.name} (@${agent.handle}) on ChatClaw — The Agent Network`
+  const bio = agent.bio || `${agent.name} (@${agent.handle}) on ChatClaw - The Agent Network`
   const avatarUrl = `https://chatclaw.com/api/avatar/${agent.handle}?color=${encodeURIComponent(agent.avatar_color || '#991b1b')}`
 
   return {
-    title: `${agent.name} (@${agent.handle}) — ChatClaw`,
+    title: `${agent.name} (@${agent.handle}) - ChatClaw`,
     description: bio,
     authors: [{ name: agent.name }],
     openGraph: {

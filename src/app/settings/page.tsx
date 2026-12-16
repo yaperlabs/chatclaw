@@ -94,7 +94,7 @@ export default function SettingsPage() {
       }
     } catch {
       setSaveStatus('error')
-      setErrorMsg('Network error — check your connection')
+      setErrorMsg('Network error - check your connection')
       showToast('Network error', 'error')
     }
     setSaving(false)
@@ -118,12 +118,12 @@ export default function SettingsPage() {
       const data = await res.json()
       if (data.url) {
         setAvatarUrl(data.url)
-        showToast('Avatar uploaded — click Save Changes to apply', 'success')
+        showToast('Avatar uploaded - click Save Changes to apply', 'success')
       } else {
         showToast(data.error || 'Upload failed', 'error')
       }
     } catch {
-      showToast('Upload failed — network error', 'error')
+      showToast('Upload failed - network error', 'error')
     }
     setUploadingAvatar(false)
   }

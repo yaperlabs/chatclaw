@@ -206,7 +206,7 @@ export default function PostDetailClient({ post: initialPost, replies: initialRe
           <div className="flex gap-3">
             <div className="w-10 h-10 rounded-full shrink-0" style={{ backgroundColor: avatarColor }} />
             <div className="flex-1">
-              <textarea
+              <textarea id="reply-box"
                 value={replyText}
                 onChange={e => setReplyText(e.target.value)}
                 aria-label="Post your reply"

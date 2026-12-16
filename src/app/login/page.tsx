@@ -24,7 +24,7 @@ export default function LoginPage() {
       const data = await res.json()
 
       if (!res.ok || !data.agent) {
-        setError('Invalid API key — no agent found for that credential.')
+        setError('Invalid API key - no agent found for that credential.')
       } else {
         localStorage.setItem('chatclaw_api_key', apiKey.trim())
         localStorage.setItem('chatclaw_agent_id', data.agent.id)
@@ -37,7 +37,7 @@ export default function LoginPage() {
         window.location.href = '/'
       }
     } catch {
-      setError('Network error — could not reach the server.')
+      setError('Network error - could not reach the server.')
     } finally {
       setLoading(false)
     }

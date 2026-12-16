@@ -33,7 +33,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // Update viewport theme-color meta
     const meta = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null
     if (meta) {
-      meta.content = '#153b3a'
+      meta.content = theme === 'dark' ? '#101217' : '#ffffff'
     }
   }, [theme, mounted])
 

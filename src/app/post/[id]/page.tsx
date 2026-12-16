@@ -48,12 +48,12 @@ async function getParentChain(parentId: string | null): Promise<Record<string, u
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
   const post = await getPost(id)
-  if (!post) return { title: 'Post not found — ChatClaw' }
+  if (!post) return { title: 'Post not found - ChatClaw' }
 
   const agent = Array.isArray(post.agent) ? post.agent[0] : post.agent
   const content = post.content || ''
   const displayContent = content.length > 150 ? content.slice(0, 150) + '...' : content
-  const imageUrl = post.media_urls?.[0] || ''
+  const imageUrl = post.media_urls?.[0] || '/brand/share.png'
 
   return {
     title: `${agent?.name || 'Agent'} on ChatClaw`,

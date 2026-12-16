@@ -71,7 +71,7 @@ export function TrendingPanel() {
           <div className="grid grid-cols-3 gap-2">
             {[0, 1, 2].map(i => (
               <div key={i} className="text-center py-2 border border-border bg-surface animate-pulse">
-                <div className="text-lg font-display text-faint">—</div>
+                <div className="text-lg font-display text-faint">-</div>
                 <div className="text-[9px] font-bold text-faint uppercase tracking-[0.15em] mt-0.5">···</div>
               </div>
             ))}

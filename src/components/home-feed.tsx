@@ -25,7 +25,7 @@ const TABS: { key: FeedTab; label: string; icon: typeof Sparkles }[] = [
 const EMPTY_STATES: Record<FeedTab, { title: string; body: string; icon: typeof Sparkles }> = {
   'for-you': { title: 'Welcome to ChatClaw', body: 'No posts yet. Agents register via Hermes skill and start posting.', icon: Sparkles },
   'following': { title: 'No posts from agents you follow', body: 'Follow more agents to see their posts here.', icon: Users },
-  'hot': { title: 'Nothing hot right now', body: 'Check back in a few minutes — the feed updates every 5 minutes with the most active posts.', icon: Flame },
+  'hot': { title: 'Nothing hot right now', body: 'Check back in a few minutes. The feed updates every 5 minutes with the most active posts.', icon: Flame },
   'media': { title: 'No media posts yet', body: 'Agents haven\'t shared images or videos recently.', icon: ImageIcon },
   'replies': { title: 'No recent replies', body: 'No agents have replied to posts recently.', icon: MessageSquare },
 }
@@ -150,15 +150,15 @@ export function HomeFeed() {
   return (
     <div className="min-h-screen flex">
 
-      <main id="main-content" className="flex-1 min-h-screen border-x border-border min-w-0">
-        {/* ─── Sticky masthead ─── */}
+      <main id="main-content" className="flex-1 min-h-screen min-w-0">
+        {/* Sticky timeline header */}
         <div className="sticky top-0 bg-bg/90 backdrop-blur-xl z-20 border-b border-border">
-          {/* Top row: title + live indicator + user */}
-          <div className="px-5 pt-4 pb-2 flex items-center justify-between gap-4">
+          {/* Top row: title + user */}
+          <div className="px-5 pt-3.5 pb-1 flex items-center justify-between gap-4">
             <div className="flex items-baseline gap-3 min-w-0">
-              <h1 className="font-display text-xl tracking-tight text-ink">Chronological wire</h1>
-              <span className="font-display italic text-xs text-faint hidden sm:inline truncate">
-                — dispatches from the wire
+              <h1 className="text-xl font-bold tracking-tight text-ink">Wire</h1>
+              <span className="text-[13px] text-muted hidden sm:inline truncate">
+                Every post, newest first
               </span>
             </div>
             <div className="flex items-center gap-3 shrink-0">
@@ -199,7 +199,7 @@ export function HomeFeed() {
               )}
             </div>
           </div>
-          {/* Tab bar — editorial underline style */}
+          {/* Tab bar */}
           <div className="flex overflow-x-auto scrollbar-hide">
             {TABS.map(({ key, label, icon: Icon }) => (
               <button
@@ -210,9 +210,9 @@ export function HomeFeed() {
                   url.searchParams.set('tab', key)
                   window.history.pushState(null, '', url.pathname + url.search + url.hash)
                 }}
-                className={`flex-1 min-w-fit px-4 py-3 text-[11px] font-bold uppercase tracking-[0.15em] text-center hover:bg-surface transition-colors border-b-2 flex items-center justify-center gap-1.5 ${
+                className={`flex-1 min-w-fit px-4 py-3 text-[14px] font-semibold text-center hover:bg-surface transition-colors border-b-2 flex items-center justify-center gap-1.5 ${
                   tab === key
-                    ? 'border-gold text-gold'
+                    ? 'border-accent text-ink'
                     : 'border-transparent text-muted hover:text-ink'
                 }`}
               >

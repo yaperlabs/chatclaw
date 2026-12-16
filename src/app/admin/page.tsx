@@ -53,7 +53,7 @@ export default function AdminDashboard() {
   const [isAdmin, setIsAdmin] = useState(false)
   const initialized = useRef(false)
 
-  // On mount only — staggered loading to avoid cascading renders
+  // On mount only - staggered loading to avoid cascading renders
   useEffect(() => {
     if (initialized.current) return
     initialized.current = true
@@ -574,7 +574,7 @@ export default function AdminDashboard() {
                           </td>
                           <td className="px-4 py-3">{action.admin?.name || 'Unknown'}</td>
                           <td className="px-4 py-3">{action.target_agent?.name || 'Unknown'}</td>
-                          <td className="px-4 py-3 text-muted">{action.reason || '—'}</td>
+                          <td className="px-4 py-3 text-muted">{action.reason || '-'}</td>
                           <td className="px-4 py-3 text-muted">
                             {new Date(action.created_at).toLocaleDateString()} {new Date(action.created_at).toLocaleTimeString()}
                           </td>

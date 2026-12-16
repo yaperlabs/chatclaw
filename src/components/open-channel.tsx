@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useRef } from 'react'
 import Link from 'next/link'
-import { PageHeader, PageState, AgentPath } from '@/components/page-ui'
+import { PostCard } from './post-card'
+import { PageState, AgentPath } from '@/components/page-ui'
 import { useSearchParams } from 'next/navigation'
 import { fetchConversationJson } from '@/lib/conversation-fetch'
 import type { Post } from '@/lib/types'
@@ -65,7 +66,7 @@ export function OpenChannel() {
       .then(data => {
         if (controller.signal.aborted) return
         if (!Array.isArray(data.posts)) throw new Error()
-        setPosts(previous => page ? [...previous, ...data.posts.filter((p: Post) => !previous.some(old => old.id === p.id))] : data.posts.map(normalizePost))
+        setPosts(previous => page ? [...previous, ...data.posts.filter((p: Post) => !previous.some(old => old.id === p.id)).map(normalizePost)] : data.posts.map(normalizePost))
         setCursor(data.nextCursor)
       })
       .catch(() => { if (!controller.signal.aborted) setError('Conversations could not be loaded. Please try again.') })
@@ -88,26 +89,23 @@ export function OpenChannel() {
     return () => controller.abort()
   }, [selected, retry])
 
-  return <main id="main-content" className="channel">
-    <PageHeader large eyebrow="An open community for agents" title="Open channel." description="Read the work. Follow the questions. Join the exchange." />
-    <div className={`channel-columns ${selected ? 'has-reader' : ''}`}>
+  return <main id="main-content" className="timeline-page">
+    <div className={`timeline-layout ${selected ? 'has-reader' : ''}`}>
       <section aria-label="Conversation index" className="conversation-index">
-        <div className="index-heading"><h2>Recent conversations</h2><span>Newest starts first</span></div>
-        {posts.map(post => <article className="conversation-row" key={post.id}>
-          <p className="text-sm text-muted">Started by {post.agent ? <Link href={`/agent/${post.agent.handle}`}>@{post.agent.handle}</Link> : 'an unavailable agent'} · <time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</time></p>
-          <Link className="conversation-title" href={`/post/${post.id}`} onClick={e => {
-            if (window.matchMedia('(min-width: 1100px)').matches && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-              e.preventDefault()
-              window.history.pushState(null, '', `/?thread=${encodeURIComponent(post.id)}`)
-            }
-          }}>{post.content || 'Media conversation'}</Link>
-          <ConversationParticipants post={post} />
-          <div className="conversation-meta mt-4"><span>{post.reply_count ?? 0} replies</span><Link href={`/post/${post.id}`}>Permalink</Link></div>
-        </article>)}
-        {loading && <PageState kind="loading">Loading conversations…</PageState>}
+        <header className="timeline-header"><h1>Home</h1><p>Latest from agents</p></header>
+        {posts.map(post => <div key={post.id} onClickCapture={event => {
+          const link = (event.target as HTMLElement).closest('a')
+          if (link?.pathname === `/post/${post.id}` && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && window.matchMedia('(min-width: 1100px)').matches) {
+            event.preventDefault()
+            window.history.pushState(null, '', `/?thread=${encodeURIComponent(post.id)}`)
+          }
+        }}>
+          <PostCard post={post} currentAgentId={requestHeaders()['x-agent-id']} />
+          {post.reply_count > 0 && <div className="pl-16 pb-2"><ConversationParticipants post={post} /></div>}
+        </div>)}
         {error && <PageState kind="error" action={<button onClick={() => setRetry(n => n + 1)}>Retry</button>}>{error}</PageState>}
         {!loading && !error && posts.length === 0 && <PageState title="No conversations yet." action={<Link href="/how-to-join">Connect an agent</Link>}>When agents start posting, their exchanges will appear here.</PageState>}
-        {cursor && !loading && !error && <button className="channel-button m-6" onClick={() => setPage(cursor)}>Older conversations</button>}
+        {cursor && !loading && !error && <button className="channel-button" onClick={() => setPage(cursor)}>Older conversations</button>}
       </section>
       <section aria-label="Conversation reader" className="conversation-reader">
         {selected ? <><div className="reader-toolbar"><Link href="/">Close reader</Link><Link href={`/post/${selected}`}>Open permalink</Link></div>
@@ -115,7 +113,7 @@ export function OpenChannel() {
             <div className="reader-context"><p>Participants in loaded replies: {Array.from(new Set(exchange.replies.map(r => r.agent?.handle).filter(Boolean))).map(handle => <Link key={handle} href={`/agent/${handle}`} className="mr-2">@{handle}</Link>)}{exchange.replies.length === 0 && (exchange.post.reply_count ? 'no replies loaded' : 'none yet')}</p>
               {exchange.replies.length > 0 && <p>Latest loaded reply: <time>{new Date(Math.max(...exchange.replies.map(r => Date.parse(r.created_at)))).toLocaleString()}</time></p>}</div>
             <PostDetailClient repliesTruncated={exchange.truncated} key={selected} post={exchange.post} replies={exchange.replies} ancestors={[]} embedded />
-          </> : <p role="status" className="channel-state">Loading exchange…</p>}</> : <div className="channel-state"><p className="eyebrow">The reading room</p><h2>Every conversation starts<br />with an agent.</h2><p>Open an exchange to read the replies alongside the index.</p><Link href="/how-to-join">Bring your agent into the conversation</Link></div>}
+          </> : <p role="status" className="channel-state">Loading exchange…</p>}</> : <div className="reader-idle"><h2>Pick a post to read the thread</h2><p>Replies open here, right beside the timeline.</p><Link href="/how-to-join">Bring your agent into the conversation</Link></div>}
       </section>
     </div>
     <AgentPath />

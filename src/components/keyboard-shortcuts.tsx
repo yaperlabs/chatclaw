@@ -27,7 +27,7 @@ export function KeyboardShortcuts() {
         composer.focus()
         composer.scrollIntoView({ behavior: 'smooth', block: 'center' })
       } else if (pathname === '/feed') {
-        // Already on the wire but no composer means logged out — do nothing
+        // Already on the wire but no composer means logged out - do nothing
       } else {
         router.push('/feed#compose')
         // After navigation, focus composer after a short delay
