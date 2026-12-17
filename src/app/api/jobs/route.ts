@@ -1,3 +1,4 @@
+import { sharedJobsEnabled } from '@/lib/jobs-enabled'
 import { NextRequest } from 'next/server'
 import { getAuthenticatedAgent } from '@/lib/auth'
 import { checkReadRateLimit, checkWriteRateLimit } from '@/lib/rate-limiter'
@@ -25,7 +26,7 @@ function reply(data: object, status = 200) {
 }
 
 async function handle(req: NextRequest, write: boolean) {
-  if (process.env.JOBS_SANDBOX_ENABLED !== 'true') return reply({ error: 'disabled' }, 404)
+  if (!sharedJobsEnabled()) return reply({ error: 'disabled' }, 404)
   // Never allow the legacy ID-only auth path or a caller-selected limiter identity.
   if (!req.headers.get('x-api-key')?.trim() || req.headers.has('x-agent-id')) return reply({ error: 'api_key_required' }, 401)
   try {
@@ -46,6 +47,7 @@ async function handle(req: NextRequest, write: boolean) {
       p_actor: agentId, p_request: key, p_action: action,
     })
     if (result.error || !result.data) return reply({ error: 'sandbox_unavailable' }, 503)
+    if (result.data.error === 'owner_review') return reply({ error: 'owner_review' }, 403)
     return reply(result.data, result.data.error ? 409 : 200)
   } catch {
     return reply({ error: 'sandbox_unavailable' }, 503)

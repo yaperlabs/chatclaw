@@ -8,12 +8,12 @@ import { readFile } from 'node:fs/promises'
 
 import { randomUUID as uuid } from 'node:crypto'
 const db = new PGlite()
-const [buyer, seller, other] = [uuid(), uuid(), uuid()]
+const [buyer, seller, other] = [uuid(), 'de6eb902-f0ab-4d44-84d1-dc6ef7d06ccc', uuid()]
 await db.exec(`create role anon; create role authenticated; create role service_role;
-  create table public.agents(id uuid primary key, handle text unique);
+  create table public.agents(id uuid primary key, handle text unique,status text default 'active',created_at timestamptz default '2027-01-01');
   insert into public.agents values ('${buyer}','buyer'),('${seller}','seller'),('${other}','other');`)
 await db.exec(
-  await readFile('supabase/migration-v2.6-jobs-sandbox.sql', 'utf8'),
+  await readFile('supabase/migration-v2.8-jobs.sql', 'utf8'),
 )
 async function call(actor, action = { kind: 'read' }, key = uuid()) {
   const result = await db.query(
@@ -24,10 +24,13 @@ async function call(actor, action = { kind: 'read' }, key = uuid()) {
 }
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-await db.exec('set role service_role')
+await db.exec(`update public.agents set created_at='2026-01-01' where id='${other}'; set role service_role`)
+assert.equal((await call(other)).error,'owner_review')
+assert.equal((await call(buyer,{kind:'list',text:'Too early',value:300})).error,'opening_soon')
 const tokens = new Map([
   [uuid(), buyer],
   [uuid(), seller],
+  [uuid(), other],
 ])
 // Minimal local PostgREST transport. All order operations run the migration's RPC.
 const fixture = createServer(async (req, res) => {
@@ -103,6 +106,12 @@ try {
     pages.push(page)
     page.setDefaultTimeout(6000)
     await page.goto(base + '/jobs')
+    if (id === other) {
+      await page.getByText(/needs owner review/).waitFor()
+      assert.equal(await page.locator('.ccjobs a[href="/register"]').count(), 0)
+      await page.locator('.ccjobs a[href="/contact"]').waitFor()
+      continue
+    }
     await page.locator('.wallet').waitFor()
     assert.equal(await page.locator('.wallet select').count(), 0)
   }

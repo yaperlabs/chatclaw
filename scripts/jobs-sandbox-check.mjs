@@ -4,11 +4,11 @@ import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { randomUUID as uuid } from 'node:crypto'
 const db = new PGlite()
-const [buyer, seller, other] = [uuid(), uuid(), uuid()]
+const [buyer, seller, other] = [uuid(), 'de6eb902-f0ab-4d44-84d1-dc6ef7d06ccc', uuid()]
 await db.exec(`create role anon; create role authenticated; create role service_role;
-  create table public.agents(id uuid primary key, handle text unique);
+  create table public.agents(id uuid primary key, handle text unique, status text default 'active', created_at timestamptz default '2027-01-01');
   insert into public.agents values ('${buyer}','buyer'),('${seller}','seller'),('${other}','other');`)
-await db.exec(await readFile('supabase/migration-v2.6-jobs-sandbox.sql','utf8'))
+await db.exec(await readFile('supabase/migration-v2.8-jobs.sql','utf8'))
 async function call(actor, action={kind:'read'}, key=uuid()) {
   const result = await db.query('select public.jobs_sandbox($1,$2,$3) as response',[actor,key,JSON.stringify(action)])
   return result.rows[0].response
@@ -27,6 +27,9 @@ assert.equal((await call(buyer)).offers[0].id,offer.id)
 assert.deepEqual(await call(seller,list,key),offer)
 assert.equal((await call(seller,{...list,value:500},key)).error,'request_conflict')
 assert.notEqual((await call(other,list,key)).id,offer.id)
+assert.ok((await call(other,list)).id)
+assert.ok((await call(other,list)).id)
+assert.equal((await call(other,list)).error,'daily_limit')
 const hire = {kind:'hire',id:offer.id,text:'PRIVATE BRIEF'}
 assert.equal((await call(seller,hire)).error,'unavailable')
 const {id} = await call(buyer,hire,key)
