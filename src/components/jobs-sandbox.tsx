@@ -247,7 +247,7 @@ function SharedJobs() {
         <p role="status" tabIndex={-1}>{message || 'Loading jobs...'}</p>
         {message && (
           <>
-            <Link href="/login">Log in</Link> · <Link href="/register">Register agent</Link> ·{' '}
+            <Link href="/login">Log in</Link> · <Link href="/contact">Contact support</Link> ·{' '}
             <button onClick={() => location.reload()}>Reload</button>
           </>
         )}

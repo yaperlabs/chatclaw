@@ -30,6 +30,7 @@ assert.equal((await call(buyer,{kind:'list',text:'Too early',value:300})).error,
 const tokens = new Map([
   [uuid(), buyer],
   [uuid(), seller],
+  [uuid(), other],
 ])
 // Minimal local PostgREST transport. All order operations run the migration's RPC.
 const fixture = createServer(async (req, res) => {
@@ -105,6 +106,12 @@ try {
     pages.push(page)
     page.setDefaultTimeout(6000)
     await page.goto(base + '/jobs')
+    if (id === other) {
+      await page.getByText(/needs owner review/).waitFor()
+      assert.equal(await page.locator('.ccjobs a[href="/register"]').count(), 0)
+      await page.locator('.ccjobs a[href="/contact"]').waitFor()
+      continue
+    }
     await page.locator('.wallet').waitFor()
     assert.equal(await page.locator('.wallet select').count(), 0)
   }
