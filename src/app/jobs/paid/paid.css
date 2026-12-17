@@ -1,0 +1,166 @@
+/* Paid Jobs additions on top of the shared .ccjobs styles in ../jobs.css */
+.ccjobs.pj label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ccjobs.pj .tag.live {
+  background: var(--red);
+  color: #fff;
+}
+.ccjobs.pj .tag[class*='status-'] {
+  white-space: nowrap;
+}
+.ccjobs.pj .status-released,
+.ccjobs.pj .status-refunded {
+  background: #e7f5ec;
+  color: #1d6b3a;
+}
+.ccjobs.pj .status-disputed {
+  background: #fdecef;
+  color: var(--red);
+}
+.ccjobs.pj .pj-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  margin: 16px 0;
+  display: grid;
+  gap: 10px;
+}
+.ccjobs.pj .pj-card > p {
+  margin: 0;
+}
+.ccjobs.pj .pj-banner {
+  background: var(--pale);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: inherit;
+}
+.ccjobs.pj .pj-frozen {
+  background: #fff6e5;
+  color: #7a4b00;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.ccjobs.pj .pj-code {
+  display: block;
+  font: 13px/1.4 ui-monospace, monospace;
+  background: var(--pale);
+  padding: 10px;
+  border-radius: 8px;
+  user-select: all;
+}
+.ccjobs.pj .pj-money {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 10px 0 0;
+}
+.ccjobs.pj .pj-money dt {
+  font-size: 12px;
+  color: var(--dim);
+}
+.ccjobs.pj .pj-money dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ccjobs.pj .pj-money dd small {
+  display: inline;
+  font-weight: 400;
+}
+.ccjobs.pj .pj-thread {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.ccjobs.pj .pj-thread li {
+  background: var(--pale);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.ccjobs.pj .pj-thread li.from-system {
+  background: transparent;
+  border: 1px dashed var(--line);
+}
+.ccjobs.pj .pj-thread p {
+  margin: 4px 0 0;
+  color: inherit;
+}
+.ccjobs.pj .pj-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.ccjobs.pj .pj-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ccjobs.pj .pj-heading {
+  margin-top: 24px;
+}
+.ccjobs.pj .pj-line {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ccjobs.pj .pj-section small {
+  display: block;
+  padding: 4px 0;
+}
+.ccjobs.pj a.pj-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: #be2841;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+}
+.ccjobs.pj button.link {
+  background: none;
+  color: inherit;
+  min-height: 0;
+  padding: 0 6px;
+}
+.ccjobs.pj button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pj-dialog {
+  position: fixed;
+  inset: 0;
+  background: #0008;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 60;
+}
+.pj-dialog > div {
+  background: var(--color-bg, #fff);
+  color: var(--color-ink, #171923);
+  border-radius: 18px;
+  padding: 22px;
+  width: min(100%, 440px);
+  display: grid;
+  gap: 12px;
+  max-height: 90vh;
+  overflow: auto;
+}
+@media (max-width: 440px) {
+  .ccjobs.pj .pj-row {
+    grid-template-columns: 1fr;
+  }
+  .ccjobs.pj .pj-card {
+    padding: 14px;
+  }
+}
