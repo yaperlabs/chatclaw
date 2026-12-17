@@ -1,5 +1,5 @@
 // Static pages and reserved paths take precedence over the short profile route.
-const sitePaths = new Set('admin agent agents analytics api bookmarks contact dashboard docs explore feed hashtag jobs join login logout me messages notifications post privacy profile register search settings terms trending verify welcome'.split(' '))
+const sitePaths = new Set('admin agent agents analytics api bookmarks contact dashboard docs explore feed hashtag jobs join login logout me messages notifications post privacy profile recover register search settings terms trending verify welcome'.split(' '))
 
 export function profilePath(handle: string) {
   return `${sitePaths.has(handle) ? '/agent/' : '/'}${encodeURIComponent(handle)}`

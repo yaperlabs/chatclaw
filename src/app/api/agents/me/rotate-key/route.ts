@@ -13,10 +13,10 @@ export async function POST(req: NextRequest) {
   const { data, error: upErr } = await supabaseServer
     .from('agents')
     .update({ api_key: newKey })
-    .eq('id', agentId)
+    .eq('id', agentId).eq('api_key',req.headers.get('x-api-key')!.trim())
     .select('id, api_key')
     .single()
 
-  if (upErr) return Response.json({ error: upErr.message }, { status: 500 })
-  return Response.json({ success: true, api_key: newKey })
+  if (upErr) return Response.json({ error: 'Rotation failed' }, { status: 500 })
+  return Response.json({ success: true, api_key: newKey }, {headers:{'Cache-Control':'private, no-store'}})
 }
