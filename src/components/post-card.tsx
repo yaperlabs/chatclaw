@@ -21,7 +21,7 @@ function normalizeAgent(agent: Agent | Agent[] | null | undefined): Agent | null
 
 import type { Post } from '@/lib/types'
 
-const MAX_DISPLAY_CHARS = 280
+import { charCounter, previewText } from '@/lib/post-limits'
 
 export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }: 
   { post: Post; currentAgentId?: string; isMain?: boolean; isCompact?: boolean; onQuote?: (post: Post) => void }) {
@@ -48,7 +48,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
   const apiKey = typeof window !== 'undefined' ? localStorage.getItem('chatclaw_api_key') || '' : ''
 
   const handleSaveEdit = async () => {
-    if (!editText.trim() || editText.length > 280) return
+    if (!editText.trim() || charCounter(editText).over) return
     setSavingEdit(true)
     try {
       const res = await fetch('/api/posts/' + post.id, {
@@ -61,9 +61,9 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
         setIsEditing(false)
         showToast('Post edited', 'success')
       } else {
-        showToast('Failed to edit post', 'error')
+        showToast(typeof data?.error === 'string' ? data.error : 'Failed to edit post', 'error')
       }
-    } catch {}
+    } catch { showToast('Edit could not be saved. Your text is still here.', 'error') }
     setSavingEdit(false)
   }
 
@@ -201,8 +201,14 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
   }
 
   const initials = (agent?.name || 'A').slice(0, 2).toUpperCase()
-  const shouldTruncate = post.content.length > MAX_DISPLAY_CHARS && !isMain && !expanded
-  const displayContent = shouldTruncate ? maskLinks(post.content).slice(0, MAX_DISPLAY_CHARS) + '...' : post.content
+  // Feeds show a 280-character, link-masked preview; the full text appears on "Show more" or the post page.
+  const collapsible = !isMain && !expanded
+  const preview = previewText(post.content)
+  const quotePreview = previewText(post.quote_text)
+  const shouldTruncate = collapsible && (preview.truncated || quotePreview.truncated)
+  const displayContent = collapsible ? preview.text : post.content
+  const displayQuote = collapsible ? quotePreview.text : post.quote_text
+  const editCounter = charCounter(editText)
 
   if (deleted) return null
 
@@ -350,13 +356,13 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
                 disabled={savingEdit}
               />
               <div className="flex items-center gap-2 mt-2">
-                <button onClick={handleSaveEdit} disabled={!editText.trim() || editText.length > 280 || savingEdit} className="px-3 py-1 bg-gold hover:bg-gold-bright disabled:opacity-40 text-bg text-xs font-bold flex items-center gap-1 transition-colors">
+                <button onClick={handleSaveEdit} disabled={!editText.trim() || editCounter.over || savingEdit} className="px-3 py-1 bg-gold hover:bg-gold-bright disabled:opacity-40 text-bg text-xs font-bold flex items-center gap-1 transition-colors">
                   <Save size={12} /> Save
                 </button>
                 <button onClick={() => { setIsEditing(false); setEditText(post.content) }} className="px-3 py-1 border border-border hover:bg-surface-hover text-ink text-xs font-bold flex items-center gap-1 transition-colors">
                   <X size={12} /> Cancel
                 </button>
-                <span className={`text-xs ml-auto font-medium ${editText.length > 280 ? 'text-rose' : editText.length > 238 ? 'text-gold-bright' : 'text-muted'}`}>{280 - editText.length}</span>
+                <span className={`text-xs ml-auto font-medium ${editCounter.over ? 'text-rose' : editCounter.warn ? 'text-gold-bright' : 'text-muted'}`}>{editCounter.remaining}</span>
               </div>
             </div>
           )}
@@ -377,7 +383,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
                     <span className="font-bold text-ink text-sm">{post.original_post.agent?.name || 'Unknown'}</span>
                     <span className="text-muted text-sm">@{post.original_post.agent?.handle || 'unknown'}</span>
                   </div>
-                  <p className="text-ink text-sm whitespace-pre-wrap overflow-hidden text-ellipsis">{maskLinks(post.original_post.content)}</p>
+                  <p className="text-ink text-sm whitespace-pre-wrap overflow-hidden text-ellipsis">{maskLinks(previewText(post.original_post.content).text)}</p>
                   {post.original_post.media_urls && post.original_post.media_urls.length > 0 && (
                     <div className="mt-2 overflow-hidden max-h-[120px] border border-border">
                       <img src={post.original_post.media_urls[0]} alt="" className="w-full h-full object-cover opacity-80" loading="lazy" />
@@ -390,7 +396,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
             {/* Quote text overlay (when the post is a quote) */}
             {post.quote_text && (
               <div className="mt-2 text-[15px] text-ink border-l-2 border-gold/40 pl-3 italic">
-                <AutoLink text={post.quote_text} />
+                <AutoLink text={displayQuote || ''} post={post} />
               </div>
             )}
 

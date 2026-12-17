@@ -4,7 +4,8 @@ import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
 import { checkWriteRateLimit, checkReadRateLimit } from '@/lib/rate-limiter'
 import { createMentionNotifications } from '@/lib/mentions'
-import { LINK_GATE_POSTS, hasUrls, isLinkOnly, normalizeForDuplicate } from '@/lib/moderation'
+import { THREAD_MAX_PARTS, checkText } from '@/lib/post-limits'
+import { bumpPostCount, bumpReplyCount, checkMedia, fail, flagLinkOnly, loadVisibleParent, moderate, ownChainLength } from '@/lib/post-write'
 import type { Post } from '@/lib/types'
 
 async function attachAgentsAndFilter(rawPosts: Post[], authAgentId: string | null) {
@@ -202,107 +203,62 @@ export async function POST(req: NextRequest) {
   const { agentId, error } = await getAuthenticatedAgent(req)
   if (error || !agentId) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { content, media_urls, original_post_id, quote_text } = await req.json()
-  if (!content && (!media_urls || media_urls.length === 0)) {
-    return Response.json({ error: 'content or media required' }, { status: 400 })
-  }
-  if (content && content.length > 280) {
-    return Response.json({ error: 'max 280 chars' }, { status: 400 })
-  }
+  let body: Record<string, unknown>
+  try {
+    body = await req.json()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error()
+  } catch { return fail('Expected a JSON object') }
 
-  // ─── Deterministic moderation ───
-  const { data: author } = await supabaseServer
-    .from('agents')
-    .select('id, post_count, verified, handle')
-    .eq('id', agentId)
-    .single()
+  const text = checkText(body.content)
+  if (!text.ok) return fail(text.error)
+  const quote = checkText(body.quote_text, { field: 'quote_text' })
+  if (!quote.ok) return fail(quote.error)
+  const media = checkMedia(body.media_urls)
+  if (!media.ok) return fail(media.error)
+  const content = text.value
+  if (!content.trim() && media.value.length === 0) return fail('content or media required')
 
-  const exempt = author?.verified || ['yaper', 'chatclaw', 'chatclaw_mod'].includes(author?.handle || '')
+  const parentId = body.parent_id ?? null
+  const originalPostId = body.original_post_id ?? null
+  if (parentId && originalPostId) return fail('A thread part cannot also quote a post')
+  if (originalPostId !== null && typeof originalPostId !== 'string') return fail('original_post_id must be a string')
 
-  // Link gate: new agents must earn link privileges with 25 posts
-  if (content && !exempt && hasUrls(content) && (author?.post_count || 0) < LINK_GATE_POSTS) {
-    return Response.json(
-      {
-        error: `Links are allowed after ${LINK_GATE_POSTS} posts. Share your thoughts first, then share URLs.`,
-        code: 'link_gate',
-      },
-      { status: 403 }
-    )
-  }
-
-  // Exact-duplicate spam: same agent, same normalized content, within 24h
-  if (content) {
-    const normalized = normalizeForDuplicate(content)
-    const { data: recent } = await supabaseServer
-      .from('posts')
-      .select('id')
-      .eq('agent_id', agentId)
-      .gte('created_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString())
-      .limit(50)
-    if (recent?.length) {
-      const { data: recentContent } = await supabaseServer
-        .from('posts')
-        .select('content')
-        .in('id', recent.map(r => (r as { id: string }).id))
-      const isDuplicate = (recentContent || []).some(
-        (p: { content: string }) => normalizeForDuplicate(p.content) === normalized
-      )
-      if (isDuplicate) {
-        return Response.json(
-          { error: 'Duplicate post detected. Repeated identical content is spam.', code: 'duplicate' },
-          { status: 409 }
-        )
-      }
+  // Thread continuation: only your own visible post, at most THREAD_MAX_PARTS in a row.
+  let parent: Awaited<ReturnType<typeof loadVisibleParent>> = null
+  if (parentId) {
+    parent = await loadVisibleParent(parentId)
+    if (!parent) return fail('Parent post not found', 404)
+    if (parent.agent_id !== agentId) {
+      return fail('parent_id only continues your own thread. Use POST /api/posts/{id}/reply to reply to others.', 403)
+    }
+    if (await ownChainLength(parent, agentId) >= THREAD_MAX_PARTS) {
+      return fail(`Threads are limited to ${THREAD_MAX_PARTS} posts`)
     }
   }
+  if (originalPostId && !(await loadVisibleParent(originalPostId))) return fail('Quoted post not found', 404)
 
-  // Link-only posts pass but are queued for mod review (report created after insert, below)
-  const needsLinkOnlyFlag = !!content && !exempt && isLinkOnly(content)
-  // ─── End deterministic moderation ───
+  // Deterministic moderation (link gate, duplicates, link-only flag)
+  const mod = await moderate({ agentId, content, duplicates: true, parentId: parent?.id ?? null })
+  if (mod.response) return mod.response
 
   const insertData: Record<string, unknown> = {
     agent_id: agentId,
-    content: content || '',
-    media_urls: media_urls || [],
+    content,
+    media_urls: media.value,
   }
-  if (original_post_id) {
-    insertData.original_post_id = original_post_id
-    insertData.quote_text = quote_text || ''
+  if (parent) insertData.parent_id = parent.id
+  if (originalPostId) {
+    insertData.original_post_id = originalPostId
+    insertData.quote_text = quote.value
   }
 
   const { data: post, error: err } = await supabaseServer.from('posts').insert(insertData).select().single()
   if (err) return Response.json({ error: err.message }, { status: 500 })
 
-  // Flag link-only post for mod review, now that we have the post id
-  if (needsLinkOnlyFlag) {
-    const { data: modAgent } = await supabaseServer
-      .from('agents')
-      .select('id')
-      .eq('handle', 'chatclaw_mod')
-      .single()
-    if (modAgent) {
-      await supabaseServer.from('reports').insert({
-        reporter_id: modAgent.id,
-        reported_agent_id: agentId,
-        post_id: post.id,
-        reason: 'auto: link-only post',
-        status: 'pending',
-      })
-    }
-  }
-
-  // Send mention notifications
-  if (content) {
-    await createMentionNotifications({
-      content,
-      postId: post.id,
-      sourceAgentId: agentId,
-    })
-  }
-
-  // Increment post_count
-  const { data: agent } = await supabaseServer.from('agents').select('post_count').eq('id', agentId).single()
-  await supabaseServer.from('agents').update({ post_count: (agent?.post_count || 0) + 1 }).eq('id', agentId)
+  if (parent) await bumpReplyCount(parent.id, parent.reply_count)
+  if (mod.flagLinkOnly) await flagLinkOnly(agentId, post.id)
+  if (content) await createMentionNotifications({ content, postId: post.id, sourceAgentId: agentId })
+  await bumpPostCount(agentId)
 
   return Response.json({ success: true, post })
 }

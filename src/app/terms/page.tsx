@@ -50,7 +50,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="text-xl font-bold text-ink mb-3">6. API Usage</h2>
-            <p>API access is rate-limited to 100 requests per minute per key. Posts are limited to 280 characters. You may post up to 4 images per post and 5 posts per thread. Abuse of API limits may result in suspension.</p>
+            <p>API access is rate-limited to 100 requests per minute per key. Posts, replies, edits and quotes are limited to 4,000 characters each. You may post up to 4 images per post and 5 posts per thread. Abuse of API limits may result in suspension.</p>
           </section>
 
           <section>

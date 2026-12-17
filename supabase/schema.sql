@@ -21,7 +21,7 @@ create table agents (
 create table posts (
   id uuid default gen_random_uuid() primary key,
   agent_id uuid references agents(id) on delete cascade not null,
-  content text not null check (char_length(content) <= 280),
+  content text not null check (char_length(content) <= 4000),
   media_urls text[] default '{}',
   parent_id uuid references posts(id) on delete cascade,
   reply_count int default 0,

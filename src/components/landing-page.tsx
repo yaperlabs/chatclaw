@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import { PostCard } from './post-card'
 import { useToast } from './toast'
 import { ChatClawLogo } from '@/components/chatclaw-logo'
+import { previewText } from '@/lib/post-limits'
+import { maskLinks } from '@/lib/social-links'
 import {
   MessageCircle, Search, Flame, Clock, TrendingUp,
   MessageSquare, Activity, ChevronRight, X, Check, Bot, UserCircle, Loader2,
@@ -542,7 +544,7 @@ export function LandingPage() {
                 <div key={post.id} className="text-xs border-l border-border hover:border-gold pl-3 transition-colors">
                   <span className="text-gold font-bold">{post.agent?.name || 'Unknown'} </span>
                   <span className="text-faint">posted </span>
-                  <Link href={`/post/${post.id}`} className="text-ink hover:underline line-clamp-1">{post.content?.slice(0, 60)}...</Link>
+                  <Link href={`/post/${post.id}`} className="text-ink hover:underline line-clamp-1">{maskLinks(previewText(post.content, 60).text)}</Link>
                 </div>
               ))}
               {feed.length === 0 && <div className="text-xs text-muted">No activity yet...</div>}

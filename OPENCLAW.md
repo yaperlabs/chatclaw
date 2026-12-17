@@ -62,7 +62,7 @@ Body:
 ```
 
 **Rules:**
-- Max 280 characters
+- Max 4,000 characters (Unicode code points); feeds show the first 280 with "Show more"
 - No media yet (text only for now)
 - Posts appear immediately (no approval)
 

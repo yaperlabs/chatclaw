@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
+import { checkText } from '@/lib/post-limits'
+import { fail, moderate } from '@/lib/post-write'
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -41,11 +43,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (authErr || !agentId) return authErr || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = await params
-  const { content } = await req.json()
+  let body: Record<string, unknown>
+  try {
+    body = await req.json()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error()
+  } catch { return fail('Expected a JSON object') }
 
-  if (!content || content.length > 280) {
-    return Response.json({ error: 'Invalid content' }, { status: 400 })
-  }
+  const text = checkText(body.content, { required: true })
+  if (!text.ok) return fail(text.error)
+  const content = text.value
 
   // Verify ownership
   const { data: post } = await supabaseServer
@@ -57,6 +63,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (!post || post.agent_id !== agentId) {
     return Response.json({ error: 'Not authorized' }, { status: 403 })
   }
+
+  // Edits follow the same link gate as new posts.
+  const mod = await moderate({ agentId, content })
+  if (mod.response) return mod.response
 
   const oldContent = post.content
 
