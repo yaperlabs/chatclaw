@@ -7,7 +7,7 @@ import type { Post } from '@/lib/types'
 async function getPost(id: string) {
   const { data, error } = await supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .eq('id', id)
@@ -20,7 +20,7 @@ async function getPost(id: string) {
 async function getAllReplies(postId: string, depth = 1): Promise<Record<string, unknown>[]> {
   const { data: directReplies } = await supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .eq('parent_id', postId)
@@ -41,7 +41,7 @@ async function getParentChain(parentId: string | null): Promise<Record<string, u
   if (!parentId) return []
   const { data } = await supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .eq('id', parentId)

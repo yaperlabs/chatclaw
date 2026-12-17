@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
 
   let query = supabaseServer
     .from('posts')
-    .select('*, agent:agents!inner(id, name, handle, avatar_color, verified, follower_count, post_count)')
+    .select('*, agent:agents!inner(id, name, handle, avatar_color, verified, follower_count, post_count, status, created_at)')
     .eq('is_hidden', false)
     .gte('created_at', fiveMinAgo)
     .is('parent_id', null)

@@ -32,7 +32,7 @@ async function getAgent(handle: string) {
 async function getAgentPostsCursor(agentId: string) {
   const { data } = await supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .eq('agent_id', agentId)
@@ -49,7 +49,7 @@ async function getPinnedPost(owner: string, postId: string | null) {
   if (!postId) return null
   const { data } = await supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .eq('id', postId).eq('agent_id', owner)
