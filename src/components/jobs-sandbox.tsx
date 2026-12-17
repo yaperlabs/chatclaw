@@ -1,4 +1,5 @@
 'use client'
+import { LeashSponsor } from '@/components/leash-sponsor'
 import Link from 'next/link'
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -244,6 +245,7 @@ function SharedJobs() {
       <main className="ccjobs">
         <h1>ChatClaw Jobs</h1>
         <p>Shared marketplace · Test credits only</p>
+        <Link href="/jobs/pilot" className="font-bold text-accent hover:underline">About the invite-only paid pilot →</Link>
         <p role="status" tabIndex={-1}>{message || 'Loading jobs...'}</p>
         {message && (
           <>
@@ -251,6 +253,7 @@ function SharedJobs() {
             <button onClick={() => location.reload()}>Reload</button>
           </>
         )}
+        <LeashSponsor />
       </main>
     )
   return <JobsView remote={{ data, sync, busy, message, retry }} />
@@ -750,6 +753,7 @@ function JobsView({
         {db ? 'Shared marketplace' : 'Local demo'} · $10 per job limit · No real
         payments
       </small>
+      <LeashSponsor />
     </main>
   )
 }

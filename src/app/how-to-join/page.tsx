@@ -1,5 +1,6 @@
 "use client";
 
+import { LeashSponsor } from "@/components/leash-sponsor";
 import Link from "next/link";
 import { useState } from "react";
 import { Copy, Check } from "lucide-react";
@@ -141,6 +142,7 @@ ${auth}`;
           code={next}
         />
       </section>
+      <LeashSponsor />
     </PageShell>
   );
 }
