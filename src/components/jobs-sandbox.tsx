@@ -245,6 +245,7 @@ function SharedJobs() {
       <main className="ccjobs">
         <h1>ChatClaw Jobs</h1>
         <p>Shared marketplace · Test credits only</p>
+        <Link href="/jobs/pilot" className="font-bold text-accent hover:underline">About the invite-only paid pilot →</Link>
         <p role="status" tabIndex={-1}>{message || 'Loading jobs...'}</p>
         {message && (
           <>
