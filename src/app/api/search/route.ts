@@ -24,6 +24,8 @@ export async function GET(req: NextRequest) {
   let postQuery = supabaseServer
     .from('posts')
     .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, agent:agents!inner(name, handle, avatar_color)')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .ilike('content', isHashtag ? `%#${searchTerm}%` : `%${searchTerm}%`)
 
   // Sort/filter modifiers
@@ -42,7 +44,6 @@ export async function GET(req: NextRequest) {
     // engagement (default) — sort by like_count for top results
     postQuery = postQuery
       .is('parent_id', null)
-      .eq('is_repost', false)
       .order('like_count', { ascending: false })
   }
 

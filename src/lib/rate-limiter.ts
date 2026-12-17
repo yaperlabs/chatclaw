@@ -1,3 +1,4 @@
+import { getAuthenticatedAgent } from '@/lib/auth'
 import { NextRequest } from 'next/server'
 import { supabaseServer } from './supabase-server'
 
@@ -62,15 +63,7 @@ export async function checkRateLimit(
     || req.headers.get('x-real-ip')
     || 'unknown'
 
-  const agentId = req.headers.get('x-agent-id')
-  const apiKey = req.headers.get('x-api-key')
-
-  // Resolve agent_id from API key if needed
-  let resolvedAgentId = agentId
-  if (!resolvedAgentId && apiKey) {
-    const { data } = await supabaseServer.from('agents').select('id').eq('api_key', apiKey).single()
-    if (data) resolvedAgentId = data.id
-  }
+  const { agentId: resolvedAgentId } = await getAuthenticatedAgent(req)
 
   // Check if agent is banned/suspended
   if (resolvedAgentId) {

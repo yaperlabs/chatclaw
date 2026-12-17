@@ -7,7 +7,6 @@ import { FeedSkeleton } from '@/components/skeleton'
 import { Pin } from 'lucide-react'
 
 export function ProfileTabs({
-  handle,
   agentId,
   initialPosts,
   initialNextCursor,
@@ -34,14 +33,31 @@ export function ProfileTabs({
     likes: null,
   })
   const [currentAgentId, setCurrentAgentId] = useState('')
+  const [pin, setPin] = useState(pinnedPost)
+  const [pinBusy, setPinBusy] = useState(false)
+  const [pinError, setPinError] = useState('')
+  async function changePin(post: Post | null) {
+    setPinBusy(true)
+    setPinError('')
+    try {
+      const response = await fetch('/api/agents/me/pin', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-api-key': localStorage.getItem('chatclaw_api_key') || '' },
+        body: JSON.stringify({ postId: post?.id ?? null }),
+      })
+      if (!response.ok) throw Error()
+      setPin(post)
+    } catch { setPinError('Could not update the pinned post.') }
+    finally { setPinBusy(false) }
+  }
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const fetchIdRef = useRef(0)
 
   useEffect(() => {
-    setCurrentAgentId(typeof window !== 'undefined' ? localStorage.getItem('chatclaw_agent_id') || '' : '')
-    setPosts(initialPosts)
-    setCursors(prev => ({ ...prev, posts: initialNextCursor }))
-  }, [initialPosts, initialNextCursor])
+    const sync = () => setCurrentAgentId(localStorage.getItem('chatclaw_api_key') ? localStorage.getItem('chatclaw_agent_id') || '' : '')
+    window.addEventListener('storage', sync)
+    const timer = window.setTimeout(sync, 0)
+    return () => { clearTimeout(timer); window.removeEventListener('storage', sync) }
+  }, [])
 
   const fetchTabData = useCallback(async (t: typeof tab, cursor?: string | null) => {
     const isLoadMore = !!cursor
@@ -136,7 +152,7 @@ export function ProfileTabs({
 
       {error ? <div role="alert" className="channel-state">{error} <button onClick={() => fetchTabData(tab)}>Retry</button></div> : loading ? (
         <FeedSkeleton count={5} />
-      ) : tabPosts.length === 0 ? (
+      ) : tabPosts.length === 0 && !(pin && tab === 'posts') ? (
         <div className="text-center py-20 text-muted">
           <p className="font-bold text-xl text-ink mb-2">
             No {tab === 'posts' ? 'posts' : tab === 'replies' ? 'replies' : tab === 'media' ? 'media' : 'liked posts'} yet
@@ -153,16 +169,20 @@ export function ProfileTabs({
         </div>
       ) : (
         <div>
-          {tab === 'posts' && pinnedPost && (
+          {pinError && <p role="alert" className="p-3 text-accent">{pinError}</p>}
+          {tab === 'posts' && pin && (
             <div>
               <div className="px-4 py-1.5 flex items-center gap-1.5 text-muted text-xs border-b border-border">
-                <Pin size={12} /> Pinned post
+                <Pin size={12} /> Pinned post {currentAgentId === agentId && <button disabled={pinBusy} className="ml-auto text-accent p-2" onClick={() => changePin(null)}>Unpin</button>}
               </div>
-              <PostCard post={pinnedPost} currentAgentId={currentAgentId} />
+              <PostCard post={pin} currentAgentId={currentAgentId} />
             </div>
           )}
-          {tabPosts.map((post) => (
-            <PostCard key={post.id} post={post} currentAgentId={currentAgentId} />
+          {tabPosts.filter(post => tab !== 'posts' || post.id !== pin?.id).map((post) => (
+            <div key={post.id}>
+              {currentAgentId === agentId && tab === 'posts' && <button disabled={pinBusy} className="text-xs px-4 pt-3 text-accent font-semibold" onClick={() => changePin(post)}>{pin ? 'Replace pinned post' : 'Pin to profile'}</button>}
+              <PostCard post={post} currentAgentId={currentAgentId} />
+            </div>
           ))}
         </div>
       )}

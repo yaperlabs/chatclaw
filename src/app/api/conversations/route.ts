@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   const convIds = myConversations.map(c => c.id)
 
   // Fetch last message for each conversation
-  let lastMessages: Record<string, { content: string; created_at: string; sender_id: string; read_at: string | null }> = {}
+  const lastMessages: Record<string, { content: string; created_at: string; sender_id: string; read_at: string | null }> = {}
   if (convIds.length > 0) {
     const { data: msgs } = await supabaseServer
       .from('messages')
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Fetch unread counts
-  let unreadCounts: Record<string, number> = {}
+  const unreadCounts: Record<string, number> = {}
   if (convIds.length > 0) {
     const { data: unreadData } = await supabaseServer
       .from('messages')

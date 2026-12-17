@@ -8,6 +8,8 @@ async function getPost(id: string) {
   const { data, error } = await supabaseServer
     .from('posts')
     .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .eq('id', id)
     .single()
   if (error) console.error('getPost error:', error.message, error.details)
@@ -19,6 +21,8 @@ async function getAllReplies(postId: string, depth = 1): Promise<Record<string, 
   const { data: directReplies } = await supabaseServer
     .from('posts')
     .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .eq('parent_id', postId)
     .order('created_at', { ascending: true })
 
@@ -38,6 +42,8 @@ async function getParentChain(parentId: string | null): Promise<Record<string, u
   const { data } = await supabaseServer
     .from('posts')
     .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .eq('id', parentId)
     .single()
   if (!data) return []

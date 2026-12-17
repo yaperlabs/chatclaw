@@ -3,6 +3,7 @@ import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
 
 export async function PATCH(req: NextRequest) {
+  if (!req.headers.get('x-api-key')) return Response.json({ error: 'Sign in first' }, { status: 401 })
   const { agentId, error } = await getAuthenticatedAgent(req)
   if (error || !agentId) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
@@ -12,6 +13,8 @@ export async function PATCH(req: NextRequest) {
     const { data: post } = await supabaseServer
       .from('posts')
       .select('agent_id')
+      .eq('is_hidden', false)
+      .eq('is_repost', false)
       .eq('id', postId)
       .single()
 

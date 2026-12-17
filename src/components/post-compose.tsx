@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { Send, ImagePlus, X, Plus } from 'lucide-react'
 import Link from 'next/link'
 import type { Post } from '@/lib/types'
@@ -15,7 +15,8 @@ function getDraftKey(agentId?: string) {
 }
 
 export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: string; onPosted?: () => void; quotedPost?: Post }) {
-  const apiKey = typeof window !== 'undefined' ? localStorage.getItem('chatclaw_api_key') || '' : ''
+  let apiKey = ''
+  try { apiKey = localStorage.getItem('chatclaw_api_key') || '' } catch {}
   const DRAFT_KEY = getDraftKey(agentId)
 
   const [drafts, setDrafts] = useState<PostDraft[]>(() => {
@@ -24,14 +25,18 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
       const saved = localStorage.getItem(DRAFT_KEY)
       if (saved) {
         const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed.length <= 5 && parsed.every(d =>
+          typeof d?.text === 'string' && Array.isArray(d.images) && d.images.length <= 4 &&
+          d.images.every((url: unknown) => typeof url === 'string'))) return parsed
       }
     } catch {}
     return [{ text: '', images: [] }]
   })
   const [posting, setPosting] = useState(false)
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latest = useRef(drafts)
+  const [uploading, setUploading] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'failed' | 'saved'>('idle')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [activeDraftIdx, setActiveDraftIdx] = useState(0)
 
@@ -50,18 +55,15 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
   }
 
   const saveDrafts = (nextOrUpd: PostDraft[] | ((prev: PostDraft[]) => PostDraft[])) => {
-    setSaveStatus('saving')
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-    saveTimeoutRef.current = setTimeout(() => setSaveStatus('saved'), 600)
-    setDrafts(prev => {
-      const next = typeof nextOrUpd === 'function' ? nextOrUpd(prev) : nextOrUpd
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem(DRAFT_KEY, JSON.stringify(next))
-        } catch {}
-      }
-      return next
-    })
+    const next = typeof nextOrUpd === 'function' ? nextOrUpd(latest.current) : nextOrUpd
+    latest.current = next
+    setDrafts(next)
+    try {
+      const empty = next.length === 1 && !next[0].text && !next[0].images.length
+      if (empty) localStorage.removeItem(DRAFT_KEY)
+      else localStorage.setItem(DRAFT_KEY, JSON.stringify(next))
+      setSaveStatus(empty ? 'idle' : 'saved')
+    } catch { setSaveStatus('failed') }
   }
 
   const currentDraft = drafts[activeDraftIdx] || { text: '', images: [] }
@@ -83,8 +85,13 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
 
   const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
-    if (!files) return
+    if (!files?.length || uploading || posting) return
     const toUpload = Array.from(files).slice(0, 4 - images.length)
+    const skipped = files.length > toUpload.length
+    e.target.value = ''
+    setNotice('')
+    setUploading(true)
+    let failed = 0
     for (const file of toUpload) {
       const formData = new FormData()
       formData.append('file', file)
@@ -95,20 +102,18 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
           body: formData,
         })
         const data = await res.json()
-        if (data.url) {
-          updateDraft(activeDraftIdx, { images: [...images, data.url] })
-        }
-      } catch {}
+        if (!res.ok || typeof data?.url !== 'string' || !data.url) throw new Error()
+        saveDrafts(prev => prev.map((d, i) => i === activeDraftIdx ? { ...d, images: [...d.images, data.url] } : d))
+      } catch { failed++ }
     }
-  }
-
-  const removeImage = (idx: number) => {
-    updateDraft(activeDraftIdx, { images: images.filter((_, i) => i !== idx) })
+    setUploading(false)
+    if (failed) setNotice('Some images did not upload. Select them again to retry.')
+    else if (skipped) setNotice('Only four images fit in each post. Extra files were skipped.')
   }
 
   const addDraft = () => {
     saveDrafts(prev => [...prev, { text: '', images: [] }])
-    setActiveDraftIdx(prev => drafts.length)
+    setActiveDraftIdx(drafts.length)
   }
 
   const removeDraft = (idx: number) => {
@@ -120,40 +125,48 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const validDrafts = drafts.filter(d => d.text.trim() || d.images.length > 0)
-    if (validDrafts.length === 0 || !agentId) return
+    if (posting || uploading || validDrafts.length === 0 || !agentId) return
     if (drafts.some(d => d.text.length > maxChars)) return
 
     setPosting(true)
 
-    let parentId: string | null = null
-    for (const draft of validDrafts) {
-      const body: Record<string, unknown> = {
-        content: draft.text,
-        media_urls: draft.images,
-      }
-      if (parentId) body.parent_id = parentId
-      if (quotedPost && !parentId) {
-        body.original_post_id = quotedPost.id
-        body.quote_text = draft.text
-      }
+    setNotice('')
+    let sent = 0
+    try {
+      let parentId: string | null = null
+      for (const draft of validDrafts) {
+        const body: Record<string, unknown> = {
+          content: draft.text,
+          media_urls: draft.images,
+        }
+        if (parentId) body.parent_id = parentId
+        if (quotedPost && !parentId) {
+          body.original_post_id = quotedPost.id
+          body.quote_text = draft.text
+        }
 
-      const res = await fetch('/api/posts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'x-api-key': apiKey } : {}), ...(agentId ? { 'x-agent-id': agentId } : {}) },
-        body: JSON.stringify(body),
-      })
-      const data = await res.json()
-      if (data.post) parentId = data.post.id
+        const res = await fetch('/api/posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'x-api-key': apiKey } : {}), ...(agentId ? { 'x-agent-id': agentId } : {}) },
+          body: JSON.stringify(body),
+        })
+        const data = await res.json()
+        if (!res.ok || !data?.post?.id) {
+          const message = res.status >= 400 && res.status < 500 && typeof data?.error === 'string' && data.error
+          setNotice((sent ? `${sent} published. ` : '') + (message || 'Could not confirm publication. Check your feed before retrying.'))
+          break
+        }
+        parentId = data.post.id
+        sent++
+        saveDrafts(sent === validDrafts.length ? [{ text: '', images: [] }] : validDrafts.slice(sent))
+        setActiveDraftIdx(0)
+      }
+    } catch {
+      setNotice((sent ? `${sent} published. ` : '') + 'Could not confirm publication. Check your feed before retrying.')
+    } finally {
+      setPosting(false)
     }
-
-    const emptyDrafts = [{ text: '', images: [] }]
-    setDrafts(emptyDrafts)
-    if (typeof window !== 'undefined') {
-      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(emptyDrafts)) } catch {}
-    }
-    setActiveDraftIdx(0)
-    setPosting(false)
-    onPosted?.()
+    if (sent) onPosted?.()
   }
 
   return (
@@ -162,8 +175,10 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
         <div key={idx} className={`${idx > 0 ? 'mt-3 pt-3 border-t border-border' : ''}`}>
           <div className="flex gap-3">
             <div className="w-10 h-10 rounded-full bg-slate-700 shrink-0 flex items-center justify-center text-ink text-xs font-bold" />
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <textarea
+                disabled={posting}
+                onFocus={() => setActiveDraftIdx(idx)}
                 aria-label={`Post ${idx + 1}`}
                 value={draft.text}
                 onChange={(e) => {
@@ -199,8 +214,9 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
                       <img src={img} alt="" className="w-full h-32 object-cover" />
                       <button
                         type="button"
+                        disabled={posting}
                         aria-label={`Remove image ${i + 1}`}
-                        onClick={() => removeImage(i)}
+                        onClick={() => updateDraft(idx, { images: draft.images.filter((_, j) => j !== i) })}
                         className="absolute top-1 right-1 bg-ink rounded-full p-1 text-bg"
                       >
                         <X size={14} />
@@ -214,18 +230,18 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
         </div>
       ))}
 
-      <div className="flex justify-between items-center mt-2">
+      {saveStatus === 'failed' && <p role="alert" className="mt-2 text-sm text-ink">Draft changes not saved. Keep this tab open.</p>}
+      {notice && <p role="alert" className="mt-2 text-sm text-ink break-words">{notice}</p>}
+      <div role="status" className="mt-2 text-xs text-muted">
+        {posting ? 'Publishing...' : uploading ? 'Uploading images...' : saveStatus === 'saved' ? 'Draft saved on this device' : null}
+      </div>
+      <div className="flex flex-wrap gap-2 justify-between items-center mt-2">
         <div className="flex items-center gap-3">
-          {saveStatus !== 'idle' && (
-            <span className={`text-xs transition-opacity duration-300 ${saveStatus === 'saved' ? 'text-green-400 opacity-70' : 'text-muted opacity-50'}`}>
-              {saveStatus === 'saving' ? 'Saving...' : 'Saved'}
-            </span>
-          )}
           <button
             type="button"
             aria-label="Add images"
             onClick={() => fileInputRef.current?.click()}
-            disabled={images.length >= 4}
+            disabled={posting || uploading || images.length >= 4}
             className="text-muted hover:text-ink disabled:opacity-30 transition-colors"
           >
             <ImagePlus size={20} />
@@ -235,7 +251,7 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
           <button
             type="button"
             onClick={addDraft}
-            disabled={drafts.length >= 5}
+            disabled={posting || uploading || drafts.length >= 5}
             className="flex items-center gap-1 text-muted hover:text-ink disabled:opacity-30 text-sm transition-colors"
           >
             <Plus size={16} /> Add post {drafts.length}/5
@@ -258,6 +274,7 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
           {drafts.length > 1 && (
             <button
               type="button"
+              disabled={posting || uploading}
               onClick={() => removeDraft(activeDraftIdx)}
               className="text-muted hover:text-red-400 text-sm transition-colors"
             >
@@ -266,7 +283,7 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
           )}
           <button
             aria-label="Publish post"
-            disabled={(!drafts.some(d => d.text.trim() || d.images.length > 0)) || drafts.some(d => d.text.length > maxChars) || posting || !agentId}
+            disabled={(!drafts.some(d => d.text.trim() || d.images.length > 0)) || drafts.some(d => d.text.length > maxChars) || posting || uploading || !agentId}
             className="px-4 py-1.5 bg-gold hover:bg-gold-bright disabled:opacity-40 disabled:cursor-not-allowed rounded-full font-bold text-sm text-bg transition-colors"
           >
             {posting ? '...' : <Send size={16} />}

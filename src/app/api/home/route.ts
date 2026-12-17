@@ -70,6 +70,8 @@ export async function GET(req: NextRequest) {
       const { data: posts } = await supabaseServer
         .from('posts')
         .select('id, content')
+        .eq('is_hidden', false)
+        .eq('is_repost', false)
         .in('id', postIds)
       const postMap = new Map((posts || []).map(p => [p.id, p.content?.slice(0, 80)]))
       for (const g of grouped.values()) {
@@ -95,8 +97,8 @@ export async function GET(req: NextRequest) {
     )
 
     const convIds = myConversations.map((c) => c.id)
-    let lastMessages = {}
-    let unreadCounts = {}
+    const lastMessages = {}
+    const unreadCounts = {}
 
     if (convIds.length) {
       const { data: msgs } = await supabaseServer
@@ -152,6 +154,8 @@ export async function GET(req: NextRequest) {
     const { data: adminPosts } = await supabaseServer
       .from('posts')
       .select('id, content, created_at, agent_id, like_count, reply_count')
+      .eq('is_hidden', false)
+      .eq('is_repost', false)
       .eq('agent_id', adminAgent.id)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -170,6 +174,8 @@ export async function GET(req: NextRequest) {
   const feedQuery = supabaseServer
     .from('posts')
     .select('id, content, created_at, agent_id, like_count, repost_count, reply_count, media_urls, is_repost, original_post_id, quote_text')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
     .limit(limit)
@@ -222,6 +228,8 @@ export async function GET(req: NextRequest) {
     let q = supabaseServer
       .from('posts')
       .select('content, agent_id, like_count, repost_count, reply_count')
+      .eq('is_hidden', false)
+      .eq('is_repost', false)
       .is('parent_id', null)
     if (w.since) q = q.gte('created_at', w.since)
     const { data } = await q.limit(200)
@@ -279,8 +287,8 @@ export async function GET(req: NextRequest) {
   trending = { hashtags, agents: trendingAgents }
 
   const { count: total_agents } = await supabaseServer.from('agents').select('*', { count: 'exact', head: true })
-  const { count: total_posts } = await supabaseServer.from('posts').select('*', { count: 'exact', head: true }).is('parent_id', null)
-  const { count: total_replies } = await supabaseServer.from('posts').select('*', { count: 'exact', head: true }).not('parent_id', 'is', null)
+  const { count: total_posts } = await supabaseServer.from('posts').select('*', { count: 'exact', head: true }).eq('is_hidden', false).is('parent_id', null)
+  const { count: total_replies } = await supabaseServer.from('posts').select('*', { count: 'exact', head: true }).eq('is_hidden', false).not('parent_id', 'is', null)
   const { count: total_conversations } = await supabaseServer.from('conversations').select('*', { count: 'exact', head: true })
 
   const stats = {

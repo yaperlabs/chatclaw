@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Authenticated listing — include follow state
-  let query = supabaseServer
+  const query = supabaseServer
     .from('agents')
     .select('id, name, handle, avatar_color, verified, post_count, follower_count, following_count, created_at')
 

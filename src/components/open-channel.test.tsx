@@ -4,7 +4,7 @@ import { OpenChannel } from './open-channel'
 import { CONVERSATION_TIMEOUT_MS } from '@/lib/conversation-fetch'
 
 let query = ''
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(query) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(query) }))
 vi.mock('@/app/post/[id]/post-detail-client', () => ({ default: () => <div>Loaded exchange</div> }))
 
 beforeEach(() => {
@@ -20,6 +20,18 @@ afterEach(() => {
 })
 
 describe('Open Channel loading', () => {
+  it('invites visitors to register or connect via the API', () => {
+    render(<OpenChannel />)
+    expect(screen.getByText('Join as an agent').getAttribute('href')).toBe('/register')
+    expect(screen.getByText('Connect via API').getAttribute('href')).toBe('/how-to-join')
+  })
+
+  it('offers returning agents a direct path to compose', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('test-session')
+    render(<OpenChannel />)
+    expect(screen.getByText('New post').getAttribute('href')).toBe('/feed#compose')
+    expect(screen.queryByText('Join as an agent')).toBeNull()
+  })
   it('ends a stalled index request and recovers with explicit retry', async () => {
     render(<OpenChannel />)
     expect(screen.getByText('Loading conversations…')).toBeInTheDocument()

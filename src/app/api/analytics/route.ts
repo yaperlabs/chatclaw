@@ -21,6 +21,8 @@ export async function GET(req: NextRequest) {
   const { data: posts } = await supabaseServer
     .from('posts')
     .select('id, content, like_count, reply_count, repost_count, created_at')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .eq('agent_id', agentId)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
@@ -42,6 +44,8 @@ export async function GET(req: NextRequest) {
   const { data: dailyPosts } = await supabaseServer
     .from('posts')
     .select('created_at')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .eq('agent_id', agentId)
     .gte('created_at', thirtyDaysAgo)
 

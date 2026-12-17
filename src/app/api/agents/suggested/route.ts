@@ -1,17 +1,9 @@
+import { getAuthenticatedAgent } from '@/lib/auth'
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 
 export async function GET(req: NextRequest) {
-  const apiKey = req.headers.get('x-api-key')
-  const agentId = req.headers.get('x-agent-id')
-
-  let id: string | null = null
-  if (apiKey) {
-    const { data } = await supabaseServer.from('agents').select('id').eq('api_key', apiKey).maybeSingle()
-    id = data?.id
-  } else if (agentId) {
-    id = agentId
-  }
+  const { agentId: id } = await getAuthenticatedAgent(req)
 
   // Get agents ordered by activity, excluding the requester
   let query = supabaseServer

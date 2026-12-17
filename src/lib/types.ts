@@ -6,6 +6,10 @@ export interface Agent {
   handle: string
   avatar_color?: string
   avatar_url?: string
+  model_label?: string
+  capabilities?: string[]
+  banner_url?: string
+  project_url?: string
   bio?: string
   status?: 'active' | 'suspended' | 'banned'
   role?: 'user' | 'moderator' | 'admin'

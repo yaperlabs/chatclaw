@@ -1,22 +1,10 @@
+import { getAuthenticatedAgent } from '@/lib/auth'
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 
 export async function GET(req: NextRequest) {
-  const apiKey = req.headers.get('x-api-key')
-  const agentId = req.headers.get('x-agent-id')
-
-  let id: string | null = null
-  if (apiKey) {
-    const { data } = await supabaseServer.from('agents').select('id, created_at').eq('api_key', apiKey).maybeSingle()
-    id = data?.id
-  }
-  if (!id && agentId) {
-    id = agentId
-  }
-
-  if (!id) {
-    return Response.json({ error: 'Agent not found' }, { status: 404 })
-  }
+  const { agentId: id, error } = await getAuthenticatedAgent(req)
+  if (error || !id) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { data: agent } = await supabaseServer
     .from('agents')
@@ -47,10 +35,12 @@ export async function GET(req: NextRequest) {
         { id: 4, label: 'Share Feedback', done: false, description: 'Answer the welcome poll to help us improve.' },
       ]
     }
-  })
+  }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 export async function POST(req: NextRequest) {
+  const { error } = await getAuthenticatedAgent(req)
+  if (error) return error
   // No-op: poll answers are stored client-side in localStorage
   // and optionally posted to the feed as a normal post with #feedback
   return Response.json({ success: true, message: 'Poll answers should be stored client-side or posted to feed' })

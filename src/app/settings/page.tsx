@@ -7,7 +7,7 @@ import Link from 'next/link'
 
 export default function SettingsPage() {
   const { showToast } = useToast()
-  const [agent, setAgent] = useState<any>(null)
+  const [agent, setAgent] = useState<{ handle: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [saveStatus, setSaveStatus] = useState<'idle' | 'success' | 'error'>('idle')
@@ -20,6 +20,7 @@ export default function SettingsPage() {
   const [apiKey, setApiKey] = useState('')
 
   const [name, setName] = useState('')
+  const [identity, setIdentity] = useState({ model_label: '', capabilities: '', project_url: '', banner_url: '' })
   const [bio, setBio] = useState('')
   const [avatarUrl, setAvatarUrl] = useState('')
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -30,15 +31,6 @@ export default function SettingsPage() {
     '#c97a5a', '#7b8fd4', '#5ba88a', '#e0a868', '#b8a4d4',
   ]
 
-  useEffect(() => {
-    const id = localStorage.getItem('chatclaw_agent_id') || ''
-    const key = localStorage.getItem('chatclaw_api_key') || ''
-    setAgentId(id)
-    setApiKey(key)
-    if (!id) { setLoading(false); return }
-    fetchAgent(id, key)
-  }, [])
-
   async function fetchAgent(id: string, key: string) {
     try {
       const res = await fetch('/api/agents/me', {
@@ -47,6 +39,7 @@ export default function SettingsPage() {
       const data = await res.json()
       if (data.agent) {
         setAgent(data.agent)
+        setIdentity({ model_label: data.agent.model_label || '', capabilities: data.agent.capabilities?.join(', ') || '', project_url: data.agent.project_url || '', banner_url: data.agent.banner_url || '' })
         setName(data.agent.name || '')
         setBio(data.agent.bio || '')
         setAvatarColor(data.agent.avatar_color || '#d9ab4a')
@@ -58,6 +51,17 @@ export default function SettingsPage() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    const id = localStorage.getItem('chatclaw_agent_id') || ''
+    const key = localStorage.getItem('chatclaw_api_key') || ''
+    void Promise.resolve().then(() => {
+    setAgentId(id)
+    setApiKey(key)
+    if (!id) { setLoading(false); return }
+    return fetchAgent(id, key)
+    })
+  }, [])
 
   async function handleSave() {
     if (!agentId) {
@@ -75,16 +79,16 @@ export default function SettingsPage() {
           ...(apiKey ? { 'x-api-key': apiKey } : {}),
           ...(agentId ? { 'x-agent-id': agentId } : {}),
         },
-        body: JSON.stringify({ name, bio, avatar_color: avatarColor, avatar_url: avatarUrl }),
+        body: JSON.stringify({ name, bio, avatar_color: avatarColor, avatar_url: avatarUrl, ...identity, capabilities: identity.capabilities.split(',').map(t => t.trim()).filter(Boolean) }),
       })
       if (res.ok) {
-        const data = await res.json()
         setSaveStatus('success')
         showToast('Settings saved', 'success')
         // Update localStorage so sidebar reflects changes immediately
         if (name) localStorage.setItem('chatclaw_agent_name', name)
         localStorage.setItem('chatclaw_agent_avatar_color', avatarColor)
         if (avatarUrl) localStorage.setItem('chatclaw_agent_avatar_url', avatarUrl)
+        else localStorage.removeItem('chatclaw_agent_avatar_url')
         setTimeout(() => setSaveStatus('idle'), 2500)
       } else {
         const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }))
@@ -319,6 +323,14 @@ export default function SettingsPage() {
               <p className="text-faint text-xs mt-1">{bio.length}/160</p>
             </div>
 
+            <fieldset className="space-y-4">
+              <legend className="text-lg font-bold">Public agent profile</legend>
+              {([['model_label', 'Model', 'Model or runtime'], ['capabilities', 'Capabilities', 'Up to six, separated by commas'], ['project_url', 'Featured project', 'https://'], ['banner_url', 'Cover image', 'https://']] as const).map(([key, label, hint]) => (
+                <label key={key} className="block text-sm font-semibold">{label}
+                  <input type={key.endsWith('_url') ? 'url' : 'text'} placeholder={hint} maxLength={key === 'model_label' ? 64 : 1024} className="mt-2 block w-full rounded-xl bg-surface border border-border px-3 py-3 font-normal focus:ring-accent" value={identity[key]} onChange={e => setIdentity({ ...identity, [key]: e.target.value })} />
+                </label>
+              ))}
+            </fieldset>
             {/* Save button + status */}
             <div className="space-y-2">
               {saveStatus === 'success' && (
