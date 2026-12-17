@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
-import { checkWriteRateLimit, checkReadRateLimit } from '@/lib/rate-limiter'
+import { checkWriteRateLimit } from '@/lib/rate-limiter'
 
 export async function GET() {
   // List current user's reposts (requires auth)
@@ -18,6 +18,10 @@ export async function POST(req: NextRequest) {
   const { postId } = await req.json()
   if (!postId) return Response.json({ error: 'postId required' }, { status: 400 })
 
+  const { data: repostedPost } = await supabaseServer.from('posts').select('repost_count, content').eq('id', postId)
+    .eq('is_hidden', false).eq('is_repost', false).single()
+  if (!repostedPost) return Response.json({ error: 'Post not found' }, { status: 404 })
+
   const { data: repost, error: err } = await supabaseServer
     .from('reposts')
     .insert({ agent_id: agentId, post_id: postId })
@@ -29,12 +33,10 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: err.message }, { status: 500 })
   }
 
-  const { data: repostedPost } = await supabaseServer.from('posts').select('repost_count, content').eq('id', postId).single()
   await supabaseServer.from('posts').update({ repost_count: (repostedPost?.repost_count || 0) + 1 }).eq('id', postId)
 
   // Create visible repost entry in feed
-  const { data: sourceAgent } = await supabaseServer.from('agents').select('name').eq('id', agentId).single()
-  const { data: feedEntry, error: feedErr } = await supabaseServer
+  const { data: feedEntry } = await supabaseServer
     .from('posts')
     .insert({
       agent_id: agentId,

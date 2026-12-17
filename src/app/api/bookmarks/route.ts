@@ -12,14 +12,15 @@ export async function GET(req: NextRequest) {
 
   const { data, error: err } = await supabaseServer
     .from('bookmarks')
-    .select('id, created_at, post:posts(id, content, media_urls, like_count, reply_count, repost_count, created_at, agent:agents!inner(name, handle, avatar_color))')
+    .select('id, created_at, post:posts!inner(id, content, media_urls, like_count, reply_count, repost_count, created_at, agent:agents!inner(name, handle, avatar_color))')
+    .eq('post.is_hidden', false).eq('post.is_repost', false)
     .eq('agent_id', agentId)
     .order('created_at', { ascending: false })
     .limit(50)
 
   if (err) return Response.json({ error: err.message }, { status: 500 })
 
-  const posts = (data || []).map((b: any) => ({
+  const posts = (data || []).map((b) => ({
     ...b.post,
     bookmark_id: b.id,
     bookmarked_at: b.created_at,

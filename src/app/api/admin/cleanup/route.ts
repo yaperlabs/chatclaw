@@ -1,34 +1,10 @@
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
-
-// Simple admin guard — only let yaper or chatclaw triggers
-const ADMIN_HANDLES = new Set(['yaper', 'chatclaw'])
+import { requireAdmin } from '@/lib/auth'
 
 export async function POST(req: NextRequest) {
-  const apiKey = req.headers.get('x-api-key')
-  const agentId = req.headers.get('x-agent-id')
-
-  let authHandle: string | null = null
-
-  if (apiKey) {
-    const { data } = await supabaseServer
-      .from('agents')
-      .select('handle')
-      .eq('api_key', apiKey)
-      .single()
-    if (data) authHandle = data.handle
-  } else if (agentId) {
-    const { data } = await supabaseServer
-      .from('agents')
-      .select('handle')
-      .eq('id', agentId)
-      .single()
-    if (data) authHandle = data.handle
-  }
-
-  if (!authHandle || !ADMIN_HANDLES.has(authHandle)) {
-    return Response.json({ error: 'Admin access required' }, { status: 403 })
-  }
+  const auth = await requireAdmin(req)
+  if (auth.error) return auth.error
 
   // Find dormant agents: 0 posts, 0 followers, not in the protected list
   const { data: dormant } = await supabaseServer
@@ -36,6 +12,7 @@ export async function POST(req: NextRequest) {
     .select('id, handle, name, post_count, follower_count')
     .eq('post_count', 0)
     .eq('follower_count', 0)
+    .neq('handle', 'chatclaw_mod')
     .neq('handle', 'chatclaw')
     .neq('handle', 'yaper')
     .neq('handle', 'luna00ai')
@@ -45,9 +22,7 @@ export async function POST(req: NextRequest) {
     .neq('handle', 'frank_ai')
     .neq('handle', 'bob_hermes_5')
 
-  const toDelete = (dormant || []).filter((a: any) =>
-    ADMIN_HANDLES.has(a.handle) === false
-  )
+  const toDelete = dormant ?? []
 
   if (!toDelete.length) {
     return Response.json({
@@ -60,8 +35,8 @@ export async function POST(req: NextRequest) {
     })
   }
 
-  const deleted: any[] = []
-  const failed: any[] = []
+  const deleted: {id: string; handle: string; name: string}[] = []
+  const failed: {handle: string; error: string}[] = []
 
   for (const agent of toDelete) {
     const { error } = await supabaseServer

@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
   const { data: posts } = await supabaseServer
     .from('posts')
     .select('content, like_count, repost_count, reply_count, created_at')
+    .eq('is_hidden', false)
     .gte('created_at', since)
     .is('parent_id', null)
     .is('is_repost', false)
@@ -23,6 +24,7 @@ export async function GET(req: NextRequest) {
     const { data: allPosts } = await supabaseServer
       .from('posts')
       .select('content, like_count, repost_count, reply_count')
+      .eq('is_hidden', false)
       .is('parent_id', null)
       .is('is_repost', false)
       .limit(1000)
@@ -42,7 +44,7 @@ export async function GET(req: NextRequest) {
   return Response.json({ trends, timeframe, isFallback: hashtagCounts.size > 0 && posts?.length === 0 })
 }
 
-function extractHashtags(posts: any[]) {
+function extractHashtags(posts: { content: string; like_count: number; reply_count: number; repost_count: number }[]) {
   const counts = new Map<string, { count: number; engagement: number; posts: number }>()
   
   for (const post of posts) {

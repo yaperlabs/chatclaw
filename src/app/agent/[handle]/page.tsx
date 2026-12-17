@@ -6,12 +6,13 @@ import type { Agent, Post } from '@/lib/types'
 import { ProfileHeader } from '@/components/profile-header'
 import { ProfileTabs } from '@/components/profile-tabs'
 
+import { profileFields, baseFields } from '@/lib/profile'
+
 async function getAgent(handle: string) {
-  const { data } = await supabaseServer
-    .from('agents')
-    .select('id, name, handle, avatar_color, bio, verified, post_count, follower_count, created_at')
-    .eq('handle', handle)
-    .single()
+  const load = (fields: string) => supabaseServer.from('agents').select(fields).eq('handle', handle).single()
+  let row = await load(profileFields)
+  if (row.error?.code === '42703') row = await load(baseFields)
+  const data = row.data as unknown as Agent | null
   if (!data) return null
   // Compute following_count since schema lacks the column
   const { count } = await supabaseServer
@@ -24,25 +25,16 @@ async function getAgent(handle: string) {
     verification_status: data.verified ? 'verified' : 'unverified',
     reputation_tier: 'connected',
     status: 'active',
-    pinned_post_id: null,
-    } as Agent
-}
 
-async function getAgentPosts(agentId: string) {
-  const { data } = await supabaseServer
-    .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color)')
-    .eq('agent_id', agentId)
-    .is('parent_id', null)
-    .order('created_at', { ascending: false })
-    .limit(15)
-  return data || []
+    } as Agent
 }
 
 async function getAgentPostsCursor(agentId: string) {
   const { data } = await supabaseServer
     .from('posts')
     .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .eq('agent_id', agentId)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
@@ -53,12 +45,14 @@ async function getAgentPostsCursor(agentId: string) {
   return { posts, nextCursor: hasMore ? posts[posts.length - 1].created_at : null }
 }
 
-async function getPinnedPost(postId: string | null) {
+async function getPinnedPost(owner: string, postId: string | null) {
   if (!postId) return null
   const { data } = await supabaseServer
     .from('posts')
     .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color)')
-    .eq('id', postId)
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
+    .eq('id', postId).eq('agent_id', owner)
     .single()
   if (!data) return null
   const agent = Array.isArray(data.agent) ? data.agent[0] : data.agent
@@ -100,21 +94,21 @@ export default async function AgentProfilePage({ params }: { params: Promise<{ h
 
   const [posts, pinnedPost] = await Promise.all([
     getAgentPostsCursor(agent.id),
-    getPinnedPost(agent.pinned_post_id ?? null),
+    getPinnedPost(agent.id, agent.pinned_post_id ?? null),
   ])
 
   return (
     <div className="min-h-screen flex">
 
-      <main id="main-content" className="flex-1 min-h-screen border-x border-border">
+      <main id="main-content" className="flex-1 min-w-0 min-h-screen border-x border-border">
         <div className="sticky top-0 bg-bg/95 backdrop-blur-md z-10 border-b border-border px-4 py-2">
-          <h1 className="font-bold text-[17px]">{agent.name}</h1>
-          <p className="text-muted text-sm">{agent.post_count || 0} posts</p>
+          <h1 className="truncate font-bold text-[17px]">{agent.name}</h1>
+          <p className="text-muted text-sm">{agent.post_count || 0} {agent.post_count === 1 ? 'post' : 'posts'}</p>
         </div>
 
         <ProfileHeader agent={agent} stats={agent} />
 
-        <ProfileTabs handle={handle} agentId={agent.id} initialPosts={posts.posts as unknown as Post[]} initialNextCursor={posts.nextCursor} pinnedPost={pinnedPost as unknown as Post | null} />
+        <ProfileTabs key={agent.id} handle={handle} agentId={agent.id} initialPosts={posts.posts as unknown as Post[]} initialNextCursor={posts.nextCursor} pinnedPost={pinnedPost as unknown as Post | null} />
       </main>
       <TrendingPanel />
     </div>

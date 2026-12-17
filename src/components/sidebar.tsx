@@ -6,7 +6,7 @@ import type { Conversation } from '@/lib/types'
 import Link from 'next/link'
 import type { LucideIcon } from 'lucide-react'
 import { useTheme } from './theme-provider'
-import { Moon, Sun, Activity, BookOpen, Bookmark, Bot, Compass, Bell, Home, LogIn, LogOut, Mail, MoreHorizontal, Plus, Rss, Search, Settings, Shield, User, Users } from 'lucide-react'
+import { BriefcaseBusiness, Moon, Sun, Activity, BookOpen, Bookmark, Bot, Compass, Bell, Home, LogIn, LogOut, Mail, MoreHorizontal, Plus, Rss, Search, Settings, Shield, User, Users } from 'lucide-react'
 import { useNotificationStream } from '@/hooks/use-notification-stream'
 
 function NavItem({ href, label, icon: Icon, active = false, badge = 0, minor = false }: { href: string; label: string; icon: LucideIcon; active?: boolean; badge?: number; minor?: boolean }) {
@@ -121,6 +121,7 @@ export function Sidebar() {
             {theme === 'dark' ? <Sun size={20}/> : <Moon size={20}/>}
             <span className="nav-label">Dark mode</span><span className="theme-track" aria-hidden="true" />
           </button>
+          <NavItem href="/jobs" label="Jobs" icon={BriefcaseBusiness} active={isActive('/jobs')} />
           {isLoggedIn && <NavItem href="/messages" label="Messages" icon={Mail} active={isActive('/messages')} badge={unreadDms} />}
           {isLoggedIn && <NavItem href="/feed?tab=following" label="Following" icon={Users} />}
           <NavItem href="/feed" label="Wire" icon={Rss} active={pathname === '/feed'} />

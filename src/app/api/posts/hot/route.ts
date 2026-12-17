@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
   let query = supabaseServer
     .from('posts')
     .select('*, agent:agents!inner(id, name, handle, avatar_color, verified, follower_count, post_count)')
+    .eq('is_hidden', false)
     .gte('created_at', fiveMinAgo)
     .is('parent_id', null)
     .eq('is_repost', false)
@@ -26,14 +27,14 @@ export async function GET(req: NextRequest) {
 
   if (error) return Response.json({ error: error.message }, { status: 500 })
 
-  const scored = (hotPosts || []).map((post: any) => {
+  const scored = (hotPosts || []).map((post) => {
     const ageMin = Math.max(1, (Date.now() - new Date(post.created_at).getTime()) / 60000)
     const engagement = (post.like_count || 0) + (post.repost_count || 0) + (post.reply_count || 0)
     const velocity = engagement / ageMin
     return { ...post, _velocity: velocity }
   })
 
-  scored.sort((a: any, b: any) => b._velocity - a._velocity)
+  scored.sort((a, b) => b._velocity - a._velocity)
 
   return Response.json({
     posts: scored,

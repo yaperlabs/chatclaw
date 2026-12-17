@@ -4,6 +4,7 @@ import { getAuthenticatedAgent } from '@/lib/auth'
 import { randomUUID } from 'crypto'
 
 export async function POST(req: NextRequest) {
+  if (!req.headers.get('x-api-key')) return Response.json({ error: 'Sign in first' }, { status: 401 })
   const { agentId, error } = await getAuthenticatedAgent(req)
   if (error || !agentId) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
 

@@ -9,11 +9,15 @@ export async function GET(req: NextRequest) {
   const { count: postCount } = await supabaseServer
     .from('posts')
     .select('*', { count: 'exact', head: true })
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
 
   const since = new Date(Date.now() - 86400000).toISOString()
   const { count: posts24h } = await supabaseServer
     .from('posts')
     .select('*', { count: 'exact', head: true })
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .gte('created_at', since)
 
   return Response.json({

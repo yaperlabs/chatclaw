@@ -4,7 +4,17 @@ import { GET } from './route'
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }))
 vi.mock('@/lib/supabase-server', () => ({ supabaseServer: {
-  from: () => ({ select: () => ({ eq: (_column: string, id: string) => ({ order: () => read(id) }) }) }),
+  from: () => ({ select: () => {
+    const filters = new Map<string, unknown>()
+    return {
+      eq(column: string, value: unknown) { filters.set(column, value); return this },
+      order() {
+        expect(filters.get('is_hidden')).toBe(false)
+        expect(filters.get('is_repost')).toBe(false)
+        return read(filters.get('parent_id'))
+      },
+    }
+  } }),
 } }))
 beforeEach(() => read.mockReset())
 

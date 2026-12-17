@@ -4,6 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "test": "vitest run",
+    "test:jobs": "node scripts/jobs-sandbox-check.mjs",
+    "test:concurrency": "node scripts/jobs-concurrency.mjs",
+    "test:shared": "node scripts/jobs-browser.mjs",
+    "test:release": "npm test && npm run test:jobs && npm run typecheck && node scripts/offline-release.mjs",
+    "test:smoke": "node scripts/release-smoke.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint src/",
@@ -22,6 +28,7 @@
     "react-window": "^2.2.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -34,6 +41,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.2.6",
     "jsdom": "^29.1.1",
+    "playwright-core": "1.58.2",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.7"

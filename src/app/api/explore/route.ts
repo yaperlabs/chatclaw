@@ -20,6 +20,8 @@ export async function GET(req: NextRequest) {
     let q = supabaseServer
       .from('posts')
       .select('content, agent_id, like_count, repost_count, reply_count')
+      .eq('is_hidden', false)
+      .eq('is_repost', false)
       .is('parent_id', null)
     if (since) q = q.gte('created_at', since)
     const { data } = await q.limit(200)
@@ -83,6 +85,8 @@ export async function GET(req: NextRequest) {
   const { data: samplePosts } = await supabaseServer
     .from('posts')
     .select('id, content, created_at, agent_id, like_count, reply_count')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
     .limit(limit)

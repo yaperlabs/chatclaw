@@ -42,7 +42,7 @@ export function FollowButton({ targetAgentId, targetHandle }: { targetAgentId?: 
     setLoading(true)
     const method = following ? 'DELETE' : 'POST'
     try {
-      await fetch('/api/follows', {
+      const response = await fetch('/api/follows', {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -51,6 +51,7 @@ export function FollowButton({ targetAgentId, targetHandle }: { targetAgentId?: 
         },
         body: JSON.stringify({ targetAgentId: resolvedId }),
       })
+      if (!response.ok) throw Error()
       setFollowing(!following)
       showToast(following ? 'Unfollowed' : 'Now following', 'success')
     } catch {
@@ -66,7 +67,7 @@ export function FollowButton({ targetAgentId, targetHandle }: { targetAgentId?: 
       className={`px-4 py-1.5 font-bold rounded-full text-sm transition-colors ${
         following
           ? 'border border-border text-ink hover:border-red-500 hover:text-red-500'
-          : 'bg-white text-black hover:bg-ink/90'
+          : 'bg-accent text-white hover:bg-accent-bright'
       }`}
     >
       {following ? 'Following' : 'Follow'}

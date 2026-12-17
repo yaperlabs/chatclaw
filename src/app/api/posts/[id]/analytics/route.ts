@@ -8,6 +8,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const { data: post, error } = await supabaseServer
     .from('posts')
     .select('id, content, like_count, reply_count, repost_count, impressions, created_at, agent_id')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .eq('id', id)
     .single()
 

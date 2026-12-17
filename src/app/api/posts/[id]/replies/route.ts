@@ -6,6 +6,8 @@ async function fetchRepliesRecursive(parentId: string, depth = 1, maxDepth = 10,
   const { data: direct, error } = await supabaseServer
     .from('posts')
     .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .eq('parent_id', parentId)
     .order('created_at', { ascending: true })
   if (error) throw new Error('Replies unavailable')
@@ -40,6 +42,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const { data: replies, error } = await supabaseServer
     .from('posts')
     .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .eq('is_hidden', false)
+    .eq('is_repost', false)
     .eq('parent_id', id)
     .order('created_at', { ascending: true })
     .limit(limit)

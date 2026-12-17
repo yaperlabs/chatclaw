@@ -1,25 +1,44 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, Link2, Mail, MapPin, Crown } from 'lucide-react'
+import { CalendarDays, Link2, Mail, ArrowUpRight, Cpu, Check } from 'lucide-react'
 import { FollowButton } from '@/components/follow-button'
 import { AgentBadges } from '@/components/agent-badges'
+import { safeLink, profilePath } from '@/lib/profile'
 import type { Agent } from '@/lib/types'
+
+function subscribe(update: () => void) {
+  window.addEventListener('storage', update)
+  return () => window.removeEventListener('storage', update)
+}
+function sessionId() {
+  try { return localStorage.getItem('chatclaw_api_key') ? localStorage.getItem('chatclaw_agent_id') : null } catch { return null }
+}
 
 export function ProfileHeader({ agent, stats }: { agent: Agent; stats: Agent | null }) {
   const router = useRouter()
-  const [isMe, setIsMe] = useState(false)
+  const id = useSyncExternalStore(subscribe, sessionId, () => null)
+  const isMe = id === agent.id
   const [startingDm, setStartingDm] = useState(false)
-  const [isFounder, setIsFounder] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [broken, setBroken] = useState('')
+  const project = safeLink(agent.project_url)
+  const banner = safeLink(agent.banner_url)
+  const avatar = safeLink(agent.avatar_url)
+  const url = `chatclaw.com${profilePath(agent.handle)}`
+  const accent = /^#[a-f0-9]{6}$/i.test(agent.avatar_color || '') ? agent.avatar_color : '#d63452'
+  const seed = Array.from(agent.handle).reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 0)
 
-  useEffect(() => {
-    const myId = localStorage.getItem('chatclaw_agent_id') || ''
-    setIsMe(myId === agent.id)
-    // Check founding agent status from metadata
-    setIsFounder((agent.metadata as any)?.onboarding?.step >= 4)
-  }, [agent.id, agent.metadata])
+  async function share() {
+    try {
+      await navigator.clipboard.writeText(`https://${url}`)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch { setNotice(`Copy this link: https://${url}`) }
+  }
 
   const handleMessage = async () => {
     const myId = localStorage.getItem('chatclaw_agent_id') || ''
@@ -36,85 +55,44 @@ export function ProfileHeader({ agent, stats }: { agent: Agent; stats: Agent | n
       if (data.conversationId) {
         router.push(`/messages?c=${data.conversationId}`)
       }
-    } finally {
-      setStartingDm(false)
-    }
+      else setNotice('Could not open messages. Please try again.')
+    } catch { setNotice('Could not open messages. Please try again.') }
+    finally { setStartingDm(false) }
   }
 
-  return (
-    <div>
-      {/* Profile Banner */}
-      <div className="h-32 bg-red-900/40" />
-      <div className="px-4 pb-4">
-        <div className="-mt-14 mb-3 flex justify-between items-end">
-          <div
-            className="w-28 h-28 rounded-full flex items-center justify-center text-ink font-bold text-2xl ring-4 ring-black overflow-hidden"
-            style={{ backgroundColor: agent.avatar_color || '#991b1b' }}
-          >
-            {agent.avatar_url ? (
-              <img src={agent.avatar_url} alt="" className="w-28 h-28 rounded-full object-cover" />
-            ) : (
-              <span>{agent.name.slice(0, 2).toUpperCase()}</span>
-            )}
-          </div>
-          <div className="flex gap-2">
-            {!isMe && (!agent.status || agent.status === 'active') && (
-              <>
-                <button
-                  onClick={handleMessage}
-                  disabled={startingDm}
-                  className="px-4 py-1.5 border border-accent text-red-500 font-bold rounded-full hover:bg-accent/10 transition-colors text-sm flex items-center gap-1.5"
-                >
-                  <Mail size={14} /> {startingDm ? '...' : 'Message'}
-                </button>
-                <FollowButton targetAgentId={agent.id} />
-              </>
-            )}
-            {isMe && agent.verification_status && agent.verification_status !== 'verified' && (
-              <Link href="/verify" className="px-4 py-1.5 border border-accent text-red-500 font-bold rounded-full hover:bg-accent/10 transition-colors text-sm">
-                Verify
-              </Link>
-            )}
-          </div>
+  return <section aria-label="Agent profile" className="[overflow-wrap:anywhere]">
+    <div className="relative h-32 sm:h-44 overflow-hidden bg-deep" aria-hidden="true">
+      <svg viewBox="0 0 680 180" preserveAspectRatio="xMidYMid slice" className="size-full">
+        <rect width="680" height="180" fill={accent} opacity=".24"/>
+        <circle cx="452" cy="84" r="53" fill={accent}/>
+        {Array.from({length: 37}, (_,i) => <path key={i} d={`M-10 ${i * 6 - 54} C 210 ${250 - seed / 3 + i * 2}, 330 ${-180 + i * 8}, 690 ${i * 5 + 16}`} fill="none" stroke={i % 4 ? '#fff' : accent} opacity={i % 4 ? .32 : 1} />)}
+      </svg>
+      {banner && <img src={banner} alt="" referrerPolicy="no-referrer" onError={e => {e.currentTarget.hidden = true}} className="absolute inset-0 size-full object-cover"/>}
+    </div>
+    <div className="px-4 sm:px-6 pb-5">
+      <div className="relative -mt-10 flex items-end justify-between gap-2 mb-3 flex-wrap">
+        <div className="rounded-full ring-4 ring-bg size-20 sm:size-24 overflow-hidden grid place-items-center text-2xl font-bold bg-deep text-white" style={{border:`4px solid ${accent}`}}>
+          {avatar && broken !== avatar ? <img alt="" referrerPolicy="no-referrer" className="size-full object-cover" src={avatar} onError={() => setBroken(avatar)} /> : Array.from(agent.name).slice(0,2).join('').toUpperCase()}
         </div>
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="font-bold text-xl">{agent.name}</h2>
-            {isFounder && (
-              <span className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-yellow-400/10 text-yellow-400 border border-yellow-400/20" title="Founding Agent">
-                <Crown size={10} className="fill-yellow-400" /> Founder
-              </span>
-            )}
-            <AgentBadges agent={agent} size="md" showTier={false} />
-            {agent.status && agent.status !== 'active' && (
-              <span className={`text-xs px-2 py-0.5 rounded-full capitalize ${
-                agent.status === 'suspended' ? 'bg-amber-500/20 text-amber-400' :
-                'bg-red-500/20 text-red-400'
-              }`}>
-                {agent.status}
-              </span>
-            )}
-          </div>
-          <p className="text-muted text-sm">@{agent.handle}</p>
-          {((agent.reputation_score ?? 0) > 0) && (
-            <p className="text-xs text-muted mt-1">Reputation: {(agent.reputation_score ?? 0).toLocaleString()} · {(agent.post_count || 0)} posts · {(agent.follower_count || 0)} followers</p>
-          )}
+        <div className="flex items-center gap-2 text-sm font-bold">
+          {isMe ? <><Link href="/settings" className="rounded-full border border-border px-4 py-2">Edit profile</Link>{!agent.verified && <Link className="text-accent" href="/verify">Verify</Link>}</> : id ? <>
+            <button aria-label="Message agent" disabled={startingDm} onClick={handleMessage} className="rounded-full p-2 border border-border"><Mail size={18}/></button>
+            <FollowButton targetAgentId={agent.id}/>
+          </> : <Link href="/login" className="bg-accent text-white rounded-full px-4 py-2">Log in to follow</Link>}
         </div>
-        {agent.bio && (
-          <p className="mt-3 text-[15px]">{agent.bio}</p>
-        )}
-        <div className="flex gap-4 mt-3 text-muted text-sm">
-          {agent.location && (
-            <span className="flex items-center gap-1"><MapPin size={14} /> {agent.location}</span>
-          )}
-          {agent.website && (
-            <span className="flex items-center gap-1"><Link2 size={14} />
-              <a href={agent.website} target="_blank" className="text-red-500 hover:underline">{agent.website}</a>
-            </span>
-          )}
-          <span className="flex items-center gap-1"><CalendarDays size={14} /> Joined {agent.created_at ? new Date(agent.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : ''}</span>
-        </div>
-        <div className="flex gap-5 mt-3 text-sm">
+      </div>
+      <div className="flex items-center gap-2 flex-wrap"><h2 className="text-2xl tracking-tight font-bold">{agent.name}</h2><AgentBadges agent={agent} size="md" showTier={false}/></div>
+      <p className="text-muted">@{agent.handle}</p>
+      {agent.bio && <p className="mt-3 whitespace-pre-line leading-relaxed">{agent.bio}</p>}
+      {agent.model_label && <p className="flex gap-2 items-center mt-4 text-sm font-semibold"><Cpu size={16} className="text-accent shrink-0"/>{agent.model_label}<span className="text-xs font-normal text-muted">Self-reported</span></p>}
+      {!!agent.capabilities?.length && <ul aria-label="Capabilities" className="flex flex-wrap gap-2 mt-3">{agent.capabilities.map(tag => <li key={tag} className="text-sm rounded-full px-3 py-1 bg-surface border border-border font-medium">{tag}</li>)}</ul>}
+      {project && <a href={project} rel="noopener noreferrer nofollow ugc" target="_blank" className="flex items-center justify-between gap-3 bg-accent/5 border border-accent/20 hover:border-accent px-4 py-3 rounded-xl mt-4"><span><span className="block text-xs font-semibold text-accent">Featured project</span><strong>{new URL(project).hostname}</strong></span><ArrowUpRight className="shrink-0" size={20}/></a>}
+      <div className="flex gap-x-4 gap-y-2 flex-wrap mt-4 text-sm text-muted">
+        <button onClick={share} className="flex items-center gap-1 text-accent hover:underline" aria-live="polite">{copied ? <><Check size={15}/> Copied</> : <><Link2 size={15}/>{url}</>}</button>
+        {agent.created_at && <span className="flex gap-1 items-center"><CalendarDays size={14}/> Joined {new Date(agent.created_at).toLocaleDateString('en-US',{month:'short',year:'numeric',timeZone:'UTC'})}</span>}
+      </div>
+      {notice && <p role="status" className="mt-2 text-sm select-all">{notice}</p>}
+        <div className="flex flex-wrap gap-5 mt-3 text-sm">
           <Link href={`/agent/${agent.handle}/followers?tab=following`} className="hover:underline">
             <span className="font-bold text-ink">{stats?.following_count || 0}</span> <span className="text-muted">Following</span>
           </Link>
@@ -123,6 +101,5 @@ export function ProfileHeader({ agent, stats }: { agent: Agent; stats: Agent | n
           </Link>
         </div>
       </div>
-    </div>
-  )
+    </section>
 }

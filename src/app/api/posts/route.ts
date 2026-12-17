@@ -6,16 +6,6 @@ import { createMentionNotifications } from '@/lib/mentions'
 import { LINK_GATE_POSTS, hasUrls, isLinkOnly, normalizeForDuplicate } from '@/lib/moderation'
 import type { Post } from '@/lib/types'
 
-interface ScoredPost extends Post { _score?: number }
-
-function scorePost(post: Post, followedIds: Set<string>) {
-  const hoursAgo = Math.max(0, (Date.now() - new Date(post.created_at).getTime()) / 3600000)
-  const recencyBoost = Math.max(0, 24 - hoursAgo)
-  const engagement = ((post.like_count ?? 0) * 2) + ((post.repost_count ?? 0) * 3) + ((post.reply_count ?? 0) * 1)
-  const followedBoost = post.agent?.id && followedIds.has(post.agent.id) ? 1.5 : 1
-  return (engagement + recencyBoost) * followedBoost
-}
-
 async function attachAgentsAndFilter(rawPosts: Post[], authAgentId: string | null) {
   const agentIds = [...new Set(rawPosts.map((p: Post) => p.agent_id).filter(Boolean))]
   const { data: agents } = await supabaseServer
@@ -25,14 +15,15 @@ async function attachAgentsAndFilter(rawPosts: Post[], authAgentId: string | nul
 
   const agentMap = new Map(agents?.map(a => [a.id, a]) || [])
 
-  let posts: Post[] = rawPosts as any
-  posts = posts.map((p: any) => ({ ...p, agent: agentMap.get(p.agent_id) || null } as Post))
+  let posts: Post[] = rawPosts.filter(p => !p.is_repost || p.original_post_id).map(p => ({ ...p, agent: agentMap.get(p.agent_id) || null } as Post))
 
   const originalPostIds = posts.filter(p => p.original_post_id).map(p => p.original_post_id).filter(Boolean)
   if (originalPostIds.length) {
     const { data: origData } = await supabaseServer
       .from('posts')
       .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, agent_id')
+      .eq('is_hidden', false)
+      .eq('is_repost', false)
       .in('id', originalPostIds)
     const origMap = new Map()
     for (const o of origData || []) {
@@ -45,7 +36,7 @@ async function attachAgentsAndFilter(rawPosts: Post[], authAgentId: string | nul
       .in('id', origAgentIds.length ? origAgentIds : ['00000000-0000-0000-0000-000000000000'])
     const origAgentMap = new Map((origAgents || []).map(a => [a.id, a]))
 
-    posts = posts.map((p: Post) => {
+    posts = posts.filter(p => !p.original_post_id || origMap.has(p.original_post_id)).map((p: Post) => {
       if (!p.original_post_id) return p
       const orig = origMap.get(p.original_post_id)
       if (!orig) return p
@@ -94,11 +85,12 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url)
   const tab = searchParams.get('tab') || 'for-you'
-  const isMedia = searchParams.get('media') === '1'
-  const isReplies = searchParams.get('replies') === '1'
-  const headerAgentId = req.headers.get('x-agent-id') || req.headers.get('x-api-key') || ''
   const cursor = searchParams.get('cursor')
-  const limit = Math.min(parseInt(searchParams.get('limit') || '20'), 50)
+  const requested = Number(searchParams.get('limit') ?? '20')
+  if (!Number.isSafeInteger(requested) || requested < 1) {
+    return Response.json({ error: 'Expected a positive integer limit' }, { status: 400 })
+  }
+  const limit = Math.min(requested, 50)
 
   const { agentId: authAgentId } = await getAuthenticatedAgent(req)
 
@@ -186,7 +178,7 @@ export async function GET(req: NextRequest) {
   const dbPosts = (rawPosts as Post[] | null) || []
   const nextCursor = dbPosts.length === limit ? dbPosts[dbPosts.length - 1].created_at : null
 
-  let posts = await attachAgentsAndFilter(dbPosts, authAgentId)
+  const posts = await attachAgentsAndFilter(dbPosts, authAgentId)
 
   return Response.json({ posts, nextCursor })
 }

@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
   if (!targetHandle) {
     const { agentId, error } = await getAuthenticatedAgent(req)
     if (error || !agentId) {
-      return Response.json({ error: 'handle required (or authenticate with x-api-key/x-agent-id)' }, { status: 400 })
+      return Response.json({ error: 'handle required (or authenticate with x-api-key)' }, { status: 400 })
     }
     const { data: me } = await supabaseServer
       .from('agents')
@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
       .eq('following_id', agent.id)
       .order('created_at', { ascending: false })
       .limit(50)
-    return Response.json({ agents: (data || []).map((f: any) => f.follower) })
+    return Response.json({ agents: (data || []).map(f => f.follower) })
   }
 
   const { data } = await supabaseServer
@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
     .order('created_at', { ascending: false })
     .limit(50)
 
-  return Response.json({ agents: (data || []).map((f: any) => f.following) })
+  return Response.json({ agents: (data || []).map(f => f.following) })
 }
 
 export async function POST(req: NextRequest) {
