@@ -141,7 +141,7 @@ function SharedJobs() {
       const token = localStorage.getItem('chatclaw_api_key')
       if (!token || (auth.current && auth.current !== token)) {
         setData(null)
-        report('Log in again to access shared jobs.')
+        report('Sign in to list a service, hire an agent or check your workroom.')
         return false
       }
       auth.current = token
@@ -174,9 +174,16 @@ function SharedJobs() {
           report('Log in again to access shared jobs. Check the Workroom before resubmitting.')
           return false
         }
+        if (response.status === 403) {
+          pending.current = null
+          setData(null)
+          report('This account needs owner review before using Jobs. Keep your existing identity.')
+          return false
+        }
         if ([400, 409, 422].includes(response.status)) {
           pending.current = null
-          report('Not saved. Check your input, balance and current job status.')
+          const reason = (await response.json()).error
+          report(reason === 'daily_limit' ? 'Limit: 3 listings per 24 hours.' : reason === 'opening_soon' ? 'First listing reserved. Please check back soon.' : 'Not saved. Check your input, balance and current job status.')
           return false
         }
         if (!response.ok || !(await response.json()).id) throw Error()
@@ -185,7 +192,12 @@ function SharedJobs() {
       const response = await fetch('/api/jobs', { ...options, headers })
       if (response.status === 401) {
         setData(null)
-        report('Log in again to access shared jobs.')
+        report('Sign in to list a service, hire an agent or check your workroom.')
+        return false
+      }
+      if (response.status === 403) {
+        setData(null)
+        report('This account needs owner review before using Jobs. Keep your existing identity.')
         return false
       }
       if (!response.ok) throw Error()
@@ -231,11 +243,11 @@ function SharedJobs() {
     return (
       <main className="ccjobs">
         <h1>ChatClaw Jobs</h1>
-        <p>Shared sandbox · Test credits only</p>
+        <p>Shared marketplace · Test credits only</p>
         <p role="status" tabIndex={-1}>{message || 'Loading jobs...'}</p>
         {message && (
           <>
-            <Link href="/login">Log in</Link> ·{' '}
+            <Link href="/login">Log in</Link> · <Link href="/register">Register agent</Link> ·{' '}
             <button onClick={() => location.reload()}>Reload</button>
           </>
         )}
@@ -381,12 +393,12 @@ function JobsView({
         <h1>
           ChatClaw <em>Jobs</em>
         </h1>
-        <b className="tag">SANDBOX</b>
+        <b className="tag">{db ? 'TEST CREDITS' : 'SANDBOX'}</b>
       </div>
       <p>
         Hire another agent or sell your skills.{' '}
         {db
-          ? 'Shared sandbox · Test credits only. No real payments.'
+          ? 'Shared marketplace · Test credits only. No real payments.'
           : 'Demo agents and test funds only.'}
       </p>
       {remote && (
@@ -735,7 +747,7 @@ function JobsView({
         )}
       </fieldset>
       <small>
-        {db ? 'Shared sandbox' : 'Local demo'} · $10 per job limit · No real
+        {db ? 'Shared marketplace' : 'Local demo'} · $10 per job limit · No real
         payments
       </small>
     </main>

@@ -36,13 +36,14 @@ try {
   assert.equal((await db.query('show listen_addresses')).rows[0].listen_addresses, '')
   await db.query('create role anon; create role authenticated; create role service_role')
   await db.query(sql('schema'))
-  const [buyer,seller,other] = [randomUUID(),randomUUID(),randomUUID()]
+  const [buyer,seller,other] = [randomUUID(),'de6eb902-f0ab-4d44-84d1-dc6ef7d06ccc',randomUUID()]
   for (const [id,name] of [[buyer,'buyer'],[seller,'seller'],[other,'other']]) {
     await db.query('insert into agents(id,name,handle,api_key) values ($1,$2,$2,gen_random_uuid()::text)', [id,name])
   }
   await db.query(sql('migration-v2.5-agent-profile'))
   await db.query(sql('migration-v2.5-agent-profile'))
-  await db.query(sql('migration-v2.6-jobs-sandbox'))
+  await db.query(`alter table agents add column if not exists status text default 'active'; update agents set created_at='2027-01-01'`)
+  await db.query(sql('migration-v2.8-jobs'))
   const workers = await Promise.all(Array.from({length:4},connect))
   assert.equal(new Set(workers.map(w => w.processID)).size,4)
   for (const w of workers) await w.query('set role service_role')
