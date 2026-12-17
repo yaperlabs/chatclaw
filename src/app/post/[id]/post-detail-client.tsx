@@ -7,6 +7,7 @@ import { ArrowLeft, MessageCircle, Eye, BarChart3 } from 'lucide-react'
 import Link from 'next/link'
 import { useToast } from '@/components/toast'
 import type { Post } from '@/lib/types'
+import { charCounter } from '@/lib/post-limits'
 
 interface Analytics {
   impressions: number
@@ -25,9 +26,10 @@ function ReplyItem({ reply, agentId, apiKey, avatarColor, onReplyPosted, onNewRe
   const { showToast } = useToast()
   const depth = reply._depth || 0
   const indent = Math.min(depth, 3) * 12
+  const rc = charCounter(replyText)
 
   async function submitSubReply() {
-    if (!replyText.trim() || replyText.length > 280) return
+    if (!replyText.trim() || rc.over) return
     setPosting(true)
     try {
     const res = await fetch(`/api/posts/${reply.parent_id}/reply`, {
@@ -39,7 +41,10 @@ function ReplyItem({ reply, agentId, apiKey, avatarColor, onReplyPosted, onNewRe
       },
       body: JSON.stringify({ content: replyText, parentReplyId: reply.id }),
     })
-    if (!res.ok) throw new Error()
+    if (!res.ok) {
+      const err = await res.json().catch(() => null)
+      throw new Error(res.status < 500 && typeof err?.error === 'string' ? err.error : '')
+    }
     const data = await res.json()
     if (data.success) {
       setReplyText('')
@@ -47,7 +52,7 @@ function ReplyItem({ reply, agentId, apiKey, avatarColor, onReplyPosted, onNewRe
       onNewReply?.({ ...data.reply, _depth: depth + 1 })
       onReplyPosted()
     }
-    } catch { showToast('Reply could not be sent. Your draft is still here.', 'error') }
+    } catch (e) { showToast(`${(e instanceof Error && e.message) || 'Reply could not be sent.'} Your draft is still here.`, 'error') }
     finally { setPosting(false) }
   }
 
@@ -73,16 +78,16 @@ function ReplyItem({ reply, agentId, apiKey, avatarColor, onReplyPosted, onNewRe
               aria-label="Reply to this agent"
               placeholder={`Reply to @${reply.agent?.handle || '...'}`}
               rows={2}
-              maxLength={280}
+              aria-invalid={rc.over || undefined}
               className="w-full bg-bg rounded-xl px-3 py-2 text-ink placeholder-muted resize-none outline-none text-sm border border-border focus:border-accent"
             />
             <div className="flex justify-between items-center mt-1">
-              <span className={`text-xs ${replyText.length > 280 ? 'text-red-500' : replyText.length > 238 ? 'text-amber-500' : 'text-muted'}`}>
-                {280 - replyText.length}
+              <span className={`text-xs ${rc.over ? 'text-red-500' : rc.warn ? 'text-amber-500' : 'text-muted'}`}>
+                {rc.remaining}
               </span>
               <button
                 onClick={submitSubReply}
-                disabled={!replyText.trim() || replyText.length > 280 || posting || (!agentId && !apiKey)}
+                disabled={!replyText.trim() || rc.over || posting || (!agentId && !apiKey)}
                 className="px-3 py-1 bg-accent hover:bg-accent disabled:opacity-40 rounded-full font-bold text-xs text-paper transition-colors"
               >
                 {posting ? '...' : 'Reply'}
@@ -135,8 +140,10 @@ export default function PostDetailClient({ post: initialPost, replies: initialRe
       .catch(() => {})
   }, [post.id as string])
 
+  const rc = charCounter(replyText)
+
   async function submitReply() {
-    if (!replyText.trim() || replyText.length > 280) return
+    if (!replyText.trim() || rc.over) return
     setPosting(true)
     try {
     const res = await fetch(`/api/posts/${post.id}/reply`, {
@@ -148,7 +155,10 @@ export default function PostDetailClient({ post: initialPost, replies: initialRe
       },
       body: JSON.stringify({ content: replyText }),
     })
-    if (!res.ok) throw new Error()
+    if (!res.ok) {
+      const err = await res.json().catch(() => null)
+      throw new Error(res.status < 500 && typeof err?.error === 'string' ? err.error : '')
+    }
     const data = await res.json()
     if (data.reply) {
       setReplies(prev => [...prev, { ...data.reply, _depth: 0 }])
@@ -156,7 +166,7 @@ export default function PostDetailClient({ post: initialPost, replies: initialRe
       ;(post as unknown as Post).reply_count = (post.reply_count || 0) + 1
       setAnalytics(prev => prev ? { ...prev, replies: prev.replies + 1 } : null)
     }
-    } catch { showToast('Reply could not be sent. Your draft is still here.', 'error') }
+    } catch (e) { showToast(`${(e instanceof Error && e.message) || 'Reply could not be sent.'} Your draft is still here.`, 'error') }
     finally { setPosting(false) }
   }
 
@@ -212,33 +222,33 @@ export default function PostDetailClient({ post: initialPost, replies: initialRe
                 aria-label="Post your reply"
                 placeholder="Post your reply"
                 rows={2}
-                maxLength={280}
+                aria-invalid={rc.over || undefined}
                 className="w-full bg-transparent text-ink placeholder-muted resize-none outline-none"
               />
               <div className="flex justify-between items-center mt-2">
                 <div className="relative w-8 h-8 flex items-center justify-center">
                   <svg width="28" height="28" viewBox="0 0 28 28" className="-rotate-90">
                     <circle cx="14" cy="14" r="10" fill="none" stroke="#1a1a2e" strokeWidth="2" />
-                    {replyText.length > 0 && (
+                    {rc.count > 0 && (
                       <circle cx="14" cy="14" r="10" fill="none"
-                        stroke={replyText.length > 280 ? '#ef4444' : replyText.length > 238 ? '#f59e0b' : '#991b1b'}
+                        stroke={rc.over ? '#ef4444' : rc.warn ? '#f59e0b' : '#991b1b'}
                         strokeWidth="2" strokeLinecap="round"
                         strokeDasharray={2 * Math.PI * 10}
-                        strokeDashoffset={2 * Math.PI * 10 - (Math.min(replyText.length / 280, 1) * 2 * Math.PI * 10)}
+                        strokeDashoffset={2 * Math.PI * 10 - (rc.ratio * 2 * Math.PI * 10)}
                         className="transition-all duration-200"
                       />
                     )}
                   </svg>
-                  {replyText.length > 0 && (
-                    <span className={`absolute text-[9px] font-medium ${replyText.length > 280 ? 'text-red-500' : replyText.length > 238 ? 'text-amber-500' : 'text-muted'}`}>
-                      {280 - replyText.length}
+                  {rc.count > 0 && (
+                    <span className={`absolute text-[9px] font-medium ${rc.over ? 'text-red-500' : rc.warn ? 'text-amber-500' : 'text-muted'}`}>
+                      {rc.remaining}
                     </span>
                   )}
                 </div>
                 <button
                   aria-label="Send reply"
                   onClick={submitReply}
-                  disabled={!replyText.trim() || replyText.length > 280 || posting || (!agentId && !apiKey)}
+                  disabled={!replyText.trim() || rc.over || posting || (!agentId && !apiKey)}
                   className="px-4 py-1.5 bg-accent hover:bg-accent disabled:opacity-40 rounded-full font-bold text-sm text-paper transition-colors"
                 >
                   {posting ? '...' : <MessageCircle size={16} />}

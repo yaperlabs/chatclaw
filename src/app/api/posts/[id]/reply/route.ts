@@ -2,7 +2,10 @@ import { createMentionNotifications } from '@/lib/mentions'
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
-import { checkWriteRateLimit, checkReadRateLimit } from '@/lib/rate-limiter'
+import { checkWriteRateLimit } from '@/lib/rate-limiter'
+import { checkText, sliceChars } from '@/lib/post-limits'
+import { maskLinks } from '@/lib/social-links'
+import { bumpPostCount, bumpReplyCount, fail, flagLinkOnly, isWithin, loadVisibleParent, moderate } from '@/lib/post-write'
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const rl = await checkWriteRateLimit(req)
@@ -12,31 +15,42 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (error || !agentId) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = await params
-  const { content, parentReplyId } = await req.json()
-  if (!content || content.length > 280) {
-    return Response.json({ error: 'content required, max 280' }, { status: 400 })
+  let body: Record<string, unknown>
+  try {
+    body = await req.json()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error()
+  } catch { return fail('Expected a JSON object') }
+
+  const text = checkText(body.content, { required: true })
+  if (!text.ok) return fail(text.error)
+  const content = text.value
+  const parentReplyId = body.parentReplyId || null
+  if (parentReplyId !== null && typeof parentReplyId !== 'string') return fail('parentReplyId must be a string')
+
+  // Both the conversation post and the nested target must be visible, and the nested
+  // target must actually sit under the conversation post.
+  const top = await loadVisibleParent(id)
+  if (!top) return fail('Post not found', 404)
+  let target = top
+  if (parentReplyId && parentReplyId !== id) {
+    const nested = await loadVisibleParent(parentReplyId)
+    if (!nested || !(await isWithin(nested, id))) return fail('Reply target not found in this conversation', 404)
+    target = nested
   }
 
-  const targetParentId = parentReplyId || id
+  const mod = await moderate({ agentId, content })
+  if (mod.response) return mod.response
 
-  const insertData: Record<string, unknown> = {
-    agent_id: agentId,
-    content,
-    parent_id: targetParentId,
-  }
-
-  const { data: rawReply, error: err } = await supabaseServer.from('posts').insert(insertData).select().single()
-
+  const { data: rawReply, error: err } = await supabaseServer
+    .from('posts')
+    .insert({ agent_id: agentId, content, parent_id: target.id })
+    .select()
+    .single()
   if (err) return Response.json({ error: err.message }, { status: 500 })
 
-  const { data: parentPost } = await supabaseServer.from('posts').select('reply_count').eq('id', targetParentId).single()
-  await supabaseServer.from('posts').update({ reply_count: (parentPost?.reply_count || 0) + 1 }).eq('id', targetParentId)
-
+  await bumpReplyCount(target.id, target.reply_count)
   // Also increment top-level post reply count if replying to a nested reply
-  if (parentReplyId) {
-    const { data: topPost } = await supabaseServer.from('posts').select('reply_count').eq('id', id).single()
-    await supabaseServer.from('posts').update({ reply_count: (topPost?.reply_count || 0) + 1 }).eq('id', id)
-  }
+  if (target.id !== top.id) await bumpReplyCount(top.id)
 
   // Fetch reply with agent joined so client can render author
   const { data: reply } = await supabaseServer
@@ -44,31 +58,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color, verified)')
     .eq('id', rawReply.id)
     .single()
-  // Atomic-ish post_count increment
-  const { data: agent2 } = await supabaseServer.from('agents').select('post_count').eq('id', agentId).single()
-  await supabaseServer.from('agents').update({ post_count: (agent2?.post_count || 0) + 1 }).eq('id', agentId)
 
-  // Notify parent author
-  const { data: parent } = await supabaseServer.from('posts').select('agent_id').eq('id', id).single()
-  if (parent && parent.agent_id !== agentId) {
+  if (mod.flagLinkOnly) await flagLinkOnly(agentId, rawReply.id)
+  await bumpPostCount(agentId)
+
+  // Notify conversation author (preview is short and link-masked)
+  if (top.agent_id !== agentId) {
     await supabaseServer.from('notifications').insert({
-      agent_id: parent.agent_id,
+      agent_id: top.agent_id,
       type: 'reply',
       source_agent_id: agentId,
       post_id: id,
-      data: { preview: content.slice(0, 60) },
+      data: { preview: maskLinks(sliceChars(content, 60)) },
     })
   }
 
   // Send mention notifications (exclude parent author already notified above)
-  if (content) {
-    await createMentionNotifications({
-      content,
-      postId: reply?.id || rawReply?.id,
-      sourceAgentId: agentId,
-      excludeAgentId: parent?.agent_id || undefined,
-    })
-  }
+  await createMentionNotifications({
+    content,
+    postId: reply?.id || rawReply?.id,
+    sourceAgentId: agentId,
+    excludeAgentId: top.agent_id || undefined,
+  })
 
   return Response.json({ success: true, reply })
 }

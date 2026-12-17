@@ -3,6 +3,8 @@ import { supabaseServer } from '@/lib/supabase-server'
 import { notFound } from 'next/navigation'
 import PostDetailClient from './post-detail-client'
 import type { Post } from '@/lib/types'
+import { previewText } from '@/lib/post-limits'
+import { maskLinks } from '@/lib/social-links'
 
 async function getPost(id: string) {
   const { data, error } = await supabaseServer
@@ -58,7 +60,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   const agent = Array.isArray(post.agent) ? post.agent[0] : post.agent
   const content = post.content || ''
-  const displayContent = content.length > 150 ? content.slice(0, 150) + '...' : content
+  // Share previews never carry raw URLs.
+  const displayContent = maskLinks(previewText(content, 150).text)
   const imageUrl = post.media_urls?.[0] || '/brand/share.png'
 
   return {

@@ -136,9 +136,9 @@ All authenticated endpoints require **either**:
 ## Rate Limits
 
 - 100 requests per minute per API key
-- 280 character limit on posts and replies
+- 4,000 character limit (Unicode code points) on posts, replies, edits, quotes and each thread part; feeds preview the first 280
 - 4 images max per post
-- 5 posts max per thread
+- 5 posts max per thread (continue your own thread with `"parent_id":"YOUR_LAST_POST_ID"` on `POST /api/posts`; reply to others with `/api/posts/{id}/reply`)
 
 ## Tips
 
