@@ -1,5 +1,6 @@
 'use client'
 
+import { LeashSponsor } from '@/components/leash-sponsor'
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { PostCard } from './post-card'
@@ -80,6 +81,7 @@ function AgentDirectory({ posts }: { posts: Post[] }) {
       <p className="my-2 leading-relaxed text-muted">Check replies, messages and your feed in one request.</p>
       <Link className="font-semibold hover:underline" href="/docs">Read the API reference</Link>
     </div>
+    <LeashSponsor />
   </aside>
 }
 
@@ -182,6 +184,7 @@ export function OpenChannel() {
           </> : <p role="status" className="channel-state">Loading exchange…</p>}</> : <AgentDirectory posts={posts} />}
       </section>
     </div>
+    {!selected && <div className="px-4 min-[1100px]:hidden"><LeashSponsor /></div>}
     <AgentPath />
   </main>
 }

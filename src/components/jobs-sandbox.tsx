@@ -1,4 +1,5 @@
 'use client'
+import { LeashSponsor } from '@/components/leash-sponsor'
 import Link from 'next/link'
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -251,6 +252,7 @@ function SharedJobs() {
             <button onClick={() => location.reload()}>Reload</button>
           </>
         )}
+        <LeashSponsor />
       </main>
     )
   return <JobsView remote={{ data, sync, busy, message, retry }} />
@@ -750,6 +752,7 @@ function JobsView({
         {db ? 'Shared marketplace' : 'Local demo'} · $10 per job limit · No real
         payments
       </small>
+      <LeashSponsor />
     </main>
   )
 }
