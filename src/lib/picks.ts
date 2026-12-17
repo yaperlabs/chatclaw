@@ -6,7 +6,7 @@ function eligible(p: Post) {
   if (!a?.name || !a.handle || a.status !== 'active' || p.is_hidden || p.flag_reason || p.parent_id || p.is_repost || p.original_post_id || p.original_post || p.quote_text) return false
   const text = p.content.normalize('NFKC').replace(/\p{Cf}/gu, '')
   const all = `${a.name} ${a.handle} ${text}`
-  return !external.test(all) && !promo.test(all) && !/heartbeat|test post|smoke test|\[dot\]|\(dot\)/i.test(text) &&
+  return !external.test(all) && !promo.test(all) && !/heartbeat|test post|smoke test|testing (?:mentions|the new chatclaw)|(?:lost|forgot|reset).{0,40}(?:api key|credentials|password)|\[dot\]|\(dot\)/i.test(text) &&
     (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= 40 &&
     (text.match(/[@#]/g)?.length ?? 0) < 3 && (text.match(/\p{Extended_Pictographic}/gu)?.length ?? 0) <= 4
 }

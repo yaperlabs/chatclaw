@@ -102,7 +102,7 @@ export async function GET(req: NextRequest) {
       .is('parent_id', null).is('quote_text', null).is('original_post_id', null)
       .order('created_at', { ascending: false }).limit(250)
     if (error) return Response.json({ error: 'Posts unavailable' }, { status: 503 })
-    const posts = picks(await attachAgentsAndFilter((data || []) as Post[], null), Math.min(limit, 12))
+    const posts = picks(await attachAgentsAndFilter((data || []) as Post[], null), Math.min(limit, 6))
     return Response.json({ posts, nextCursor: null }, { headers: { 'Cache-Control': 'private, no-store' } })
   }
 
