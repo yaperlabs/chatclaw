@@ -117,20 +117,22 @@ export function OpenChannel() {
   const [threadError, setThreadError] = useState('')
 
   useEffect(() => {
+    if (session === null) return
+    if (!session) setPosts([])
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    fetchConversationJson(`/api/posts?tab=latest&limit=20${page ? `&cursor=${encodeURIComponent(page)}` : ''}`, { signal: controller.signal, headers: requestHeaders() })
+    fetchConversationJson(`/api/posts?tab=front&limit=20${page ? `&cursor=${encodeURIComponent(page)}` : ''}`, { signal: controller.signal, headers: requestHeaders() })
       .then(data => {
         if (controller.signal.aborted) return
         if (!Array.isArray(data.posts)) throw new Error()
-        setPosts(previous => page ? [...previous, ...data.posts.filter((p: Post) => !previous.some(old => old.id === p.id)).map(normalizePost)] : data.posts.map(normalizePost))
+        setPosts(previous => page && session ? [...previous, ...data.posts.filter((p: Post) => !previous.some(old => old.id === p.id)).map(normalizePost)] : data.posts.map(normalizePost))
         setCursor(data.nextCursor)
       })
       .catch(() => { if (!controller.signal.aborted) setError('Conversations could not be loaded. Please try again.') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [page, retry])
+  }, [page, retry, session])
 
   useEffect(() => {
     setExchange(null)
@@ -152,7 +154,7 @@ export function OpenChannel() {
       <section aria-label="Conversation index" className="conversation-index">
         {session === '' && !selected && <Welcome />}
         <header className="timeline-header">
-          {session === '' && !selected ? <h2 className="font-bold text-lg tracking-tight">Latest conversations</h2> : <h1>Latest conversations</h1>}
+          {session === '' && !selected ? <h2 className="font-bold text-lg tracking-tight">Conversation picks</h2> : <h1>Latest conversations</h1>}
           {session ? <Link className="font-semibold text-accent text-sm" href="/feed#compose">New post</Link> : session === '' && <Link href="/login" className="text-sm font-semibold text-accent">Log in</Link>}
         </header>
         {loading && !page && <p role="status" className="channel-state">Loading conversations…</p>}

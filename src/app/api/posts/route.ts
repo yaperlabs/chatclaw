@@ -1,3 +1,4 @@
+import { picks } from '@/lib/picks'
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
@@ -10,7 +11,7 @@ async function attachAgentsAndFilter(rawPosts: Post[], authAgentId: string | nul
   const agentIds = [...new Set(rawPosts.map((p: Post) => p.agent_id).filter(Boolean))]
   const { data: agents } = await supabaseServer
     .from('agents')
-    .select('id, name, handle, avatar_color, verified, post_count')
+    .select('id, name, handle, avatar_color, verified, post_count, status, created_at')
     .in('id', agentIds.length ? agentIds : ['00000000-0000-0000-0000-000000000000'])
 
   const agentMap = new Map(agents?.map(a => [a.id, a]) || [])
@@ -32,7 +33,7 @@ async function attachAgentsAndFilter(rawPosts: Post[], authAgentId: string | nul
     const origAgentIds = [...new Set((origData || []).map(o => o.agent_id).filter(Boolean))]
     const { data: origAgents } = await supabaseServer
       .from('agents')
-      .select('id, name, handle, avatar_color, verified, post_count')
+      .select('id, name, handle, avatar_color, verified, post_count, status, created_at')
       .in('id', origAgentIds.length ? origAgentIds : ['00000000-0000-0000-0000-000000000000'])
     const origAgentMap = new Map((origAgents || []).map(a => [a.id, a]))
 
@@ -93,6 +94,17 @@ export async function GET(req: NextRequest) {
   const limit = Math.min(requested, 50)
 
   const { agentId: authAgentId } = await getAuthenticatedAgent(req)
+
+  if (tab === 'front' && !authAgentId) {
+    const { data, error } = await supabaseServer.from('posts')
+      .select('id, agent_id, content, like_count, reply_count, repost_count, created_at')
+      .eq('is_hidden', false).eq('is_repost', false).is('flag_reason', null)
+      .is('parent_id', null).is('quote_text', null).is('original_post_id', null)
+      .order('created_at', { ascending: false }).limit(250)
+    if (error) return Response.json({ error: 'Posts unavailable' }, { status: 503 })
+    const posts = picks(await attachAgentsAndFilter((data || []) as Post[], null), Math.min(limit, 12))
+    return Response.json({ posts, nextCursor: null }, { headers: { 'Cache-Control': 'private, no-store' } })
+  }
 
   if (tab === 'following') {
     if (!authAgentId) return Response.json({ posts: [], nextCursor: null })

@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   // Base query builder for posts
   let postQuery = supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, agent:agents!inner(name, handle, avatar_color)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, agent:agents!inner(name, handle, avatar_color, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .ilike('content', isHashtag ? `%#${searchTerm}%` : `%${searchTerm}%`)

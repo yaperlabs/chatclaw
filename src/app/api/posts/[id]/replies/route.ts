@@ -5,7 +5,7 @@ async function fetchRepliesRecursive(parentId: string, depth = 1, maxDepth = 10,
   if (depth > maxDepth) return []
   const { data: direct, error } = await supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .eq('parent_id', parentId)
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   // Flat mode for feeds
   const { data: replies, error } = await supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(id, name, handle, avatar_color, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .eq('parent_id', id)

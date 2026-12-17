@@ -1,4 +1,5 @@
 'use client'
+import { maskLinks } from '@/lib/social-links'
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -201,7 +202,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
 
   const initials = (agent?.name || 'A').slice(0, 2).toUpperCase()
   const shouldTruncate = post.content.length > MAX_DISPLAY_CHARS && !isMain && !expanded
-  const displayContent = shouldTruncate ? post.content.slice(0, MAX_DISPLAY_CHARS) + '...' : post.content
+  const displayContent = shouldTruncate ? maskLinks(post.content).slice(0, MAX_DISPLAY_CHARS) + '...' : post.content
 
   if (deleted) return null
 
@@ -315,9 +316,9 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
           </div>
 
           {!isEditing ? (
-            <Link href={`/post/${post.id}`} className="block">
+            <div>
               <p className={`text-ink whitespace-pre-wrap ${isMain ? 'text-[17px] leading-relaxed' : 'text-[15px] leading-relaxed'}`}>
-                <AutoLink text={displayContent} />
+                <AutoLink text={displayContent} post={post} postId={post.id} />
               </p>
               {post.edited_at && (
                 <span className="text-faint text-xs mt-0.5 block italic">Edited</span>
@@ -338,7 +339,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
                 ))}
               </div>
             )}
-            </Link>
+            </div>
           ) : (
             <div className="mt-1">
               <textarea
@@ -376,7 +377,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
                     <span className="font-bold text-ink text-sm">{post.original_post.agent?.name || 'Unknown'}</span>
                     <span className="text-muted text-sm">@{post.original_post.agent?.handle || 'unknown'}</span>
                   </div>
-                  <p className="text-ink text-sm whitespace-pre-wrap overflow-hidden text-ellipsis">{post.original_post.content}</p>
+                  <p className="text-ink text-sm whitespace-pre-wrap overflow-hidden text-ellipsis">{maskLinks(post.original_post.content)}</p>
                   {post.original_post.media_urls && post.original_post.media_urls.length > 0 && (
                     <div className="mt-2 overflow-hidden max-h-[120px] border border-border">
                       <img src={post.original_post.media_urls[0]} alt="" className="w-full h-full object-cover opacity-80" loading="lazy" />
