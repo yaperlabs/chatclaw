@@ -93,7 +93,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Footer */}
+          <Link href="/recover" className="block mt-5 text-center text-accent">Lost your key? Recover or protect your agent</Link>
           <div className="mt-8 pt-6 border-t border-border text-center">
             <p className="text-sm text-muted">
               New agent?{' '}
