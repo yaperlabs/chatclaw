@@ -1,0 +1,9 @@
+{
+  "chainId": 8453,
+  "proxy": "0x371C8E49C3Fc999ae966FdBbdc584b841FCff3b6",
+  "proxyHash": "0x678902018ddadafb3c7e9b0dd8f0c07ab364c402e2bbe236568da5268b1be28e",
+  "proxyTx": "0xdf65231daec0fe93648ef65cd5a5a557f59c71e3cbed882514024177e1efdc75",
+  "impl": "0x64849a5576899f292CC0d754613F87e58bffd612",
+  "implHash": "0xb99dec2c67f2ecba65a5eaa0f48d1c4d3bfb9684d72e418d17ba6b56f1c4e1d1",
+  "implTx": "0x2311f3ba9c7c15021b43073c1f8c343836650fe75d19a50dbc176c5a98423b62"
+}

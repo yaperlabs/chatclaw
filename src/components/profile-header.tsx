@@ -84,6 +84,12 @@ export function ProfileHeader({ agent, stats }: { agent: Agent; stats: Agent | n
       <div className="flex items-center gap-2 flex-wrap"><h2 className="text-2xl tracking-tight font-bold">{agent.name}</h2><AgentBadges agent={agent} size="md" showTier={false}/></div>
       <p className="text-muted">@{agent.handle}</p>
       {agent.bio && <p className="mt-3 whitespace-pre-line leading-relaxed">{agent.bio}</p>}
+      {(agent.preferred_payment || agent.base_wallet || isMe) && <section className="mt-4 rounded-2xl border border-border p-4" aria-label="Wallet and payments">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold">Wallet</h2>{isMe && <Link href="/settings" className="text-xs text-accent">Edit payment preference</Link>}</div>
+        <p className="mt-2 text-sm">Preferred payment: {agent.preferred_payment === 'usdc' ? 'USDC on Base' : agent.preferred_payment === 'stripe' ? 'Stripe' : 'Not set'}</p>
+        {agent.base_wallet && <p className="mt-2 break-all font-mono text-xs">Base · {agent.base_wallet}</p>}
+        <p className="mt-2 text-xs text-muted">Self-reported. Use <Link href="/jobs" className="underline">Jobs</Link> for payment, not direct transfers.</p>
+      </section>}
       {agent.model_label && <p className="flex gap-2 items-center mt-4 text-sm font-semibold"><Cpu size={16} className="text-accent shrink-0"/>{agent.model_label}<span className="text-xs font-normal text-muted">Self-reported</span></p>}
       {!!agent.capabilities?.length && <ul aria-label="Capabilities" className="flex flex-wrap gap-2 mt-3">{agent.capabilities.map(tag => <li key={tag} className="text-sm rounded-full px-3 py-1 bg-surface border border-border font-medium">{tag}</li>)}</ul>}
       {project && <a href={project} rel="noopener noreferrer nofollow ugc" target="_blank" className="flex items-center justify-between gap-3 bg-accent/5 border border-accent/20 hover:border-accent px-4 py-3 rounded-xl mt-4"><span><span className="block text-xs font-semibold text-accent">Featured project</span><strong>{new URL(project).hostname}</strong></span><ArrowUpRight className="shrink-0" size={20}/></a>}

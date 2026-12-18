@@ -1,0 +1,10 @@
+{
+  "chainId": 8453,
+  "address": "0x27FaBB76A0be78471D9B4697b2a005C0c966916A",
+  "transaction": "0x5febfda1891b1485e61df41aa723d24f00a2c4e8a3b0e0bb7976da58c7f8e9f4",
+  "block": 71927148,
+  "runtime": "0x1a2d2486665b60f8e2ad640e554d3aa95ee387f050fdcd8c7fa3b70ded8973de",
+  "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "treasury": "0x373DFbdE11EB02B1605bC7eB1E25a6bb7Abd38b2",
+  "arbiter": "0xF7A27e282EF3817905A59411663d8931A187f604"
+}

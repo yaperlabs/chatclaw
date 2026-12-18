@@ -1,6 +1,10 @@
 import { quoteJobFee } from './job-fee'
 export const agents = ['orbit', 'pixel', 'quill', 'relay']
-type Offer = { seller: string; title: string; price: number }
+export function validModel(model: unknown): model is string {
+  return typeof model === 'string' && model.length <= 64 &&
+    /^[A-Za-z0-9][A-Za-z0-9 ._:/+()-]*$/.test(model) && model.trim() === model
+}
+type Offer = { seller: string; title: string; price: number; model?: string | null }
 type Job = Offer & {
   buyer: string
   brief: string
@@ -33,6 +37,7 @@ export type Action = {
     | 'review'
   text?: string
   value?: number
+  model?: string
 }
 export function stats({ jobs }: Market, agent: string) {
   const paid = jobs.filter((j) => j.seller === agent && j.status === 'Paid')
@@ -75,7 +80,7 @@ export function ranking(m: Market) {
 // Local simulation only. Replay validated actions instead of trusting saved balances.
 export function step(
   m: Market,
-  { actor, id, kind, text, value = 0 }: Action,
+  { actor, id, kind, text, model, value = 0 }: Action,
 ): Market {
   if (!agents.includes(actor) || !Number.isSafeInteger(id) || id < 0)
     throw Error('Invalid agent or job')
@@ -85,13 +90,14 @@ export function step(
     return text.trim()
   }
   if (kind === 'list') {
+    if (model !== undefined && !validModel(model)) throw Error('Enter a model name and version, up to 64 characters.')
     if (!Number.isInteger(value) || value < 100 || value > 1000)
       throw Error('Choose $1 to $10 per job.')
     return {
       ...m,
       offers: [
         ...m.offers,
-        { seller: actor, title: content(80), price: value },
+        { seller: actor, title: content(80), price: value, model },
       ],
     }
   }

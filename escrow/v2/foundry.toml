@@ -1,0 +1,6 @@
+[profile.default]
+solc_version="0.8.30"
+optimizer=true
+via_ir=true
+libs=["node_modules"]
+remappings=["@openzeppelin/=node_modules/@openzeppelin/"]

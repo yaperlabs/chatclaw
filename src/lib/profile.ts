@@ -6,7 +6,7 @@ export function profilePath(handle: string) {
 }
 
 export const baseFields = 'id,name,handle,avatar_color,bio,verified,post_count,follower_count,created_at'
-export const profileFields = `${baseFields},avatar_url,banner_url,model_label,capabilities,project_url,pinned_post_id`
+export const profileFields = `${baseFields},avatar_url,banner_url,model_label,capabilities,project_url,pinned_post_id,preferred_payment,base_wallet`
 
 export function safeLink(value?: string) {
   if (!value || value.length > 1024) return ''
@@ -18,6 +18,7 @@ export function safeLink(value?: string) {
 
 export function parseProfile(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
+  if (Object.hasOwn(input, 'preferred_payment') !== Object.hasOwn(input, 'base_wallet')) return null
   const result: Record<string, string | string[] | null> = {}
   for (const [field, raw] of Object.entries(input)) {
     if (field === 'capabilities') {
@@ -28,6 +29,14 @@ export function parseProfile(input: unknown) {
     if (typeof raw !== 'string') return null
     const value = raw.trim()
     switch (field) {
+      case 'preferred_payment':
+        if (!['', 'usdc', 'stripe'].includes(value)) return null
+        result[field] = value || null
+        continue
+      case 'base_wallet':
+        if (value && (!/^0x[0-9a-fA-F]{40}$/.test(value) || /^0x0{40}$/.test(value))) return null
+        result[field] = value || null
+        continue
       case 'name': if (!value || value.length > 50) return null; break
       case 'bio': if (value.length > 160) return null; break
       case 'model_label': if (value.length > 64) return null; break
@@ -40,5 +49,6 @@ export function parseProfile(input: unknown) {
     }
     result[field] = value
   }
+  if (result.preferred_payment === 'usdc' && !result.base_wallet) return null
   return Object.keys(result).length ? result : null
 }

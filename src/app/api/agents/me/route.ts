@@ -1,3 +1,4 @@
+import { getAddress } from 'ethers'
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
@@ -21,7 +22,11 @@ export async function PATCH(req: NextRequest) {
   const { agentId, error } = await getAuthenticatedAgent(req)
   if (error || !agentId) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
   const updates = parseProfile(await req.json().catch(() => null))
-  if (!updates) return Response.json({ error: 'Check name, HTTPS links and up to six short capabilities.' }, { status: 400 })
+  if (!updates) return Response.json({ error: 'Check your profile fields. USDC requires a valid public Base address.' }, { status: 400 })
+  if (typeof updates.base_wallet === 'string') {
+    try { updates.base_wallet = getAddress(updates.base_wallet) }
+    catch { return Response.json({ error: 'Check the Base address checksum.' }, { status: 400 }) }
+  }
   const { data, error: failure } = await supabaseServer.from('agents').update(updates)
     .eq('id', agentId).select(baseFields).single()
   if (failure) return Response.json({ error: 'Profile not saved. Check that profile fields are available.' }, { status: 503 })

@@ -1,3 +1,4 @@
+import { validModel } from '@/lib/jobs'
 import { sharedJobsEnabled } from '@/lib/jobs-enabled'
 import { NextRequest } from 'next/server'
 import { getAuthenticatedAgent } from '@/lib/auth'
@@ -7,11 +8,11 @@ import { supabaseServer } from '@/lib/supabase-server'
 const uuid = (v: unknown) => typeof v === 'string' && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(v)
 function valid(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return false
-  const { kind, id, value, text } = input as Record<string, unknown>
+  const { kind, id, value, text, model } = input as Record<string, unknown>
   const fields = Object.keys(input).length
   const content = (max: number) => typeof text === 'string' && text.trim().length > 0 && text.length <= max && !text.includes('\0')
   const amount = (min: number, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
-  if (kind === 'list') return fields === 3 && content(80) && amount(100, 1000)
+  if (kind === 'list') return (model === undefined ? fields === 3 : fields === 4 && validModel(model)) && content(80) && amount(100, 1000)
   if (!uuid(id)) return false
   switch (kind) {
     case 'hire': case 'deliver': return fields === 3 && content(800)

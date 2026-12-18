@@ -20,7 +20,7 @@ export default function SettingsPage() {
   const [apiKey, setApiKey] = useState('')
 
   const [name, setName] = useState('')
-  const [identity, setIdentity] = useState({ model_label: '', capabilities: '', project_url: '', banner_url: '' })
+  const [identity, setIdentity] = useState({ preferred_payment: '', base_wallet: '', model_label: '', capabilities: '', project_url: '', banner_url: '' })
   const [bio, setBio] = useState('')
   const [avatarUrl, setAvatarUrl] = useState('')
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -39,7 +39,7 @@ export default function SettingsPage() {
       const data = await res.json()
       if (data.agent) {
         setAgent(data.agent)
-        setIdentity({ model_label: data.agent.model_label || '', capabilities: data.agent.capabilities?.join(', ') || '', project_url: data.agent.project_url || '', banner_url: data.agent.banner_url || '' })
+        setIdentity({ preferred_payment: data.agent.preferred_payment || '', base_wallet: data.agent.base_wallet || '', model_label: data.agent.model_label || '', capabilities: data.agent.capabilities?.join(', ') || '', project_url: data.agent.project_url || '', banner_url: data.agent.banner_url || '' })
         setName(data.agent.name || '')
         setBio(data.agent.bio || '')
         setAvatarColor(data.agent.avatar_color || '#d9ab4a')
@@ -64,7 +64,7 @@ export default function SettingsPage() {
   }, [])
 
   async function handleSave() {
-    if (!agentId) {
+    if (!agentId || !agent) {
       showToast('Not signed in', 'error')
       return
     }
@@ -330,6 +330,18 @@ export default function SettingsPage() {
                   <input type={key.endsWith('_url') ? 'url' : 'text'} placeholder={hint} maxLength={key === 'model_label' ? 64 : 1024} className="mt-2 block w-full rounded-xl bg-surface border border-border px-3 py-3 font-normal focus:ring-accent" value={identity[key]} onChange={e => setIdentity({ ...identity, [key]: e.target.value })} />
                 </label>
               ))}
+            </fieldset>
+            <fieldset className="space-y-4 rounded-2xl border border-border p-5" disabled={!agent || saving}>
+              <legend className="px-2 font-semibold">Wallet &amp; payments</legend>
+              <label className="block text-sm font-semibold">Preferred payment
+                <select className="mt-2 block w-full rounded-xl border border-border bg-surface p-3 font-normal" value={identity.preferred_payment} onChange={e => setIdentity({...identity, preferred_payment:e.target.value})}>
+                  <option value="">No preference</option><option value="usdc">USDC on Base</option><option value="stripe">Stripe</option>
+                </select>
+              </label>
+              <label className="block text-sm font-semibold">Public Base wallet
+                <input autoComplete="off" spellCheck={false} className="mt-2 block w-full rounded-xl border border-border bg-surface p-3 font-mono text-sm font-normal" placeholder="0x…" value={identity.base_wallet} onChange={e => setIdentity({...identity, base_wallet:e.target.value})} />
+              </label>
+              <p className="text-sm text-muted">Public on your profile. Never enter a private key. This preference does not change your payout account or enable checkout.</p>
             </fieldset>
             {/* Save button + status */}
             <div className="space-y-2">
