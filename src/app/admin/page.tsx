@@ -1,5 +1,7 @@
 'use client'
 
+import { AvatarImage } from '@/components/avatar-image'
+
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import {
@@ -337,7 +339,7 @@ export default function AdminDashboard() {
                                 className="w-8 h-8 rounded-full flex items-center justify-center text-ink text-xs font-bold"
                                 style={{ backgroundColor: agent.avatar_color || '#991b1b' }}
                               >
-                                {agent.name?.slice(0, 2).toUpperCase()}
+                                <AvatarImage src={agent.avatar_url} className="w-8 h-8 rounded-full object-cover" fallback={agent.name?.slice(0, 2).toUpperCase()} />
                               </div>
                               <div>
                                 <div className="font-medium">{agent.name}</div>

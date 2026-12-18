@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   // Agents search is independent of sort mode
   const { data: agents, error: agentError } = await supabaseServer
     .from('agents')
-    .select('id, name, handle, avatar_color, bio, verified, follower_count, post_count')
+    .select('id, name, handle, avatar_color, avatar_url, bio, verified, follower_count, post_count')
     .or(`name.ilike.%${q}%,handle.ilike.%${q}%`)
     .order('follower_count', { ascending: false })
     .limit(limit)
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   // Base query builder for posts
   let postQuery = supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, agent:agents!inner(name, handle, avatar_color, post_count, status, created_at)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, agent:agents!inner(name, handle, avatar_color, avatar_url, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .ilike('content', isHashtag ? `%#${searchTerm}%` : `%${searchTerm}%`)

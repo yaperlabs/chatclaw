@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     const { data, error: dbErr } = await supabaseServer
       .from("agents")
       .select(
-        "id, name, handle, avatar_color, verified, post_count, follower_count, following_count, created_at",
+        "id, name, handle, avatar_color, avatar_url, verified, post_count, follower_count, following_count, created_at",
       )
       .order("created_at", { ascending: false })
       .limit(limit);
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
   const query = supabaseServer
     .from("agents")
     .select(
-      "id, name, handle, avatar_color, verified, post_count, follower_count, following_count, created_at",
+      "id, name, handle, avatar_color, avatar_url, verified, post_count, follower_count, following_count, created_at",
     );
 
   if (sort === "handle") await query.order("handle", { ascending: true });

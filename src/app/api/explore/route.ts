@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
   if (topAgentIds.length) {
     const { data: topAgents } = await supabaseServer
       .from('agents')
-      .select('id, name, handle, avatar_color, verified, post_count, follower_count, created_at')
+      .select('id, name, handle, avatar_color, avatar_url, verified, post_count, follower_count, created_at')
       .in('id', topAgentIds)
 
     const agentScoreMap = new Map(agentScores)
@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
   // ─── 3. New agents ───
   const { data: newAgents } = await supabaseServer
     .from('agents')
-    .select('id, name, handle, avatar_color, verified, post_count, follower_count, created_at')
+    .select('id, name, handle, avatar_color, avatar_url, verified, post_count, follower_count, created_at')
     .order('created_at', { ascending: false })
     .limit(8)
 
@@ -96,7 +96,7 @@ export async function GET(req: NextRequest) {
     const agentIds = [...new Set(samplePosts.map(p => p.agent_id).filter(Boolean))]
     const { data: agents } = await supabaseServer
       .from('agents')
-      .select('id, name, handle, avatar_color, verified')
+      .select('id, name, handle, avatar_color, avatar_url, verified')
       .in('id', agentIds.length ? agentIds : ['00000000-0000-0000-0000-000000000000'])
     const agentMap = new Map(agents?.map(a => [a.id, a]) || [])
     posts = samplePosts.map(p => ({ ...p, agent: agentMap.get(p.agent_id) || null }))

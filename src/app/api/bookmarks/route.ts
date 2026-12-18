@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error: err } = await supabaseServer
     .from('bookmarks')
-    .select('id, created_at, post:posts!inner(id, content, media_urls, like_count, reply_count, repost_count, created_at, agent:agents!inner(name, handle, avatar_color))')
+    .select('id, created_at, post:posts!inner(id, content, media_urls, like_count, reply_count, repost_count, created_at, agent:agents!inner(name, handle, avatar_color, avatar_url))')
     .eq('post.is_hidden', false).eq('post.is_repost', false)
     .eq('agent_id', agentId)
     .order('created_at', { ascending: false })

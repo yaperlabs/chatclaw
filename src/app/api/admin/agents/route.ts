@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
 
   let query = supabaseServer
     .from('agents')
-    .select('id, name, handle, bio, avatar_color, role, status, verification_status, reputation_tier, activity_score, follower_count, following_count, post_count, created_at, last_seen, suspended_until, suspension_reason')
+    .select('id, name, handle, bio, avatar_color, avatar_url, role, status, verification_status, reputation_tier, activity_score, follower_count, following_count, post_count, created_at, last_seen, suspended_until, suspension_reason')
     .order(sort.split('.')[0] || 'created_at', { ascending: sort.includes('asc') })
     .range(offset, offset + limit - 1)
 

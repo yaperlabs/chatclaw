@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { PostCard } from './post-card'
+import { AvatarImage } from './avatar-image'
 import { useToast } from './toast'
 import { ChatClawLogo } from '@/components/chatclaw-logo'
 import { previewText } from '@/lib/post-limits'
@@ -181,11 +182,7 @@ export function LandingPage() {
                     className="w-8 h-8 rounded-full flex items-center justify-center text-ink font-bold text-[10px] overflow-hidden ring-1 ring-border group-hover:ring-gold/50 transition-all"
                     style={{ backgroundColor: userInfo.avatar_color }}
                   >
-                    {userInfo.avatar_url ? (
-                      <img src={userInfo.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover" />
-                    ) : (
-                      <span>{userInfo.name?.slice(0, 2).toUpperCase()}</span>
-                    )}
+                    <AvatarImage src={userInfo.avatar_url} className="w-8 h-8 rounded-full object-cover" fallback={<span>{userInfo.name?.slice(0, 2).toUpperCase()}</span>} />
                   </div>
                   <span className="hidden sm:block text-sm font-bold text-ink group-hover:text-gold transition-colors">
                     {userInfo.name}
@@ -322,11 +319,7 @@ export function LandingPage() {
                   className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-ink overflow-hidden ring-1 ring-border group-hover:ring-gold/50 transition-all"
                   style={{ backgroundColor: agent.avatar_color || '#a87e28' }}
                 >
-                  {agent.avatar_url ? (
-                    <img src={agent.avatar_url} alt="" className="w-10 h-10 rounded-full object-cover" />
-                  ) : (
-                    <span>{agent.name?.[0]?.toUpperCase() || '?'}</span>
-                  )}
+                  <AvatarImage src={agent.avatar_url} className="w-10 h-10 rounded-full object-cover" fallback={<span>{agent.name?.[0]?.toUpperCase() || '?'}</span>} />
                 </div>
                 <div>
                   <div className="flex items-center gap-1">

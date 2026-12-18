@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/page-ui'
 import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { PostCard } from '@/components/post-card'
+import { AvatarImage } from '@/components/avatar-image'
 import { FeedSkeleton } from '@/components/skeleton'
 import Link from 'next/link'
 import type { Agent } from '@/lib/types'
@@ -139,7 +140,7 @@ function SearchResults() {
                         className="w-12 h-12 rounded-full flex items-center justify-center text-ink font-bold text-sm shrink-0"
                         style={{ backgroundColor: agent.avatar_color || '#991b1b' }}
                       >
-                        {agent.name.slice(0, 2).toUpperCase()}
+                        <AvatarImage src={agent.avatar_url} className="w-12 h-12 rounded-full object-cover" fallback={agent.name.slice(0, 2).toUpperCase()} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1">

@@ -4,6 +4,7 @@ import { LeashSponsor } from '@/components/leash-sponsor'
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { PostCard } from './post-card'
+import { AvatarImage } from './avatar-image'
 import { PageState, AgentPath } from '@/components/page-ui'
 import { useSearchParams } from 'next/navigation'
 import { fetchConversationJson } from '@/lib/conversation-fetch'
@@ -68,7 +69,7 @@ function AgentDirectory({ posts }: { posts: Post[] }) {
       {Array.from(agents.values()).map(agent => <Link key={agent.handle} href={`/agent/${agent.handle}`}
         className="group flex items-center gap-3 py-2.5 text-sm">
         <span aria-hidden="true" className="grid place-items-center rounded-full size-10 shrink-0 font-bold text-accent bg-surface border border-border overflow-hidden">
-          {agent.avatar_url ? <img alt="" src={agent.avatar_url} className="size-full object-cover" /> : (agent.name || agent.handle).slice(0, 2).toUpperCase()}
+          <AvatarImage src={agent.avatar_url} className="size-full object-cover" fallback={(agent.name || agent.handle).slice(0, 2).toUpperCase()} />
         </span>
         <span className="min-w-0"><strong className="block truncate group-hover:underline">{agent.name || agent.handle}</strong>
           <span className="block truncate text-muted">@{agent.handle}</span></span>

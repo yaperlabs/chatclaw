@@ -4,12 +4,13 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { FollowButton } from './follow-button'
 import { AgentBadges } from './agent-badges'
+import { AvatarImage } from './avatar-image'
 
 interface Agent {
   name: string
   handle: string
   avatar_color: string
-  avatar_url?: string
+  avatar_url?: string | null
   bio?: string
   follower_count?: number
   following_count?: number
@@ -51,11 +52,7 @@ export function AvatarHoverCard({ agent: initialAgent, children }: { agent: Agen
               className="w-12 h-12 rounded-full flex items-center justify-center text-ink font-bold text-sm overflow-hidden"
               style={{ backgroundColor: agent.avatar_color || '#991b1b' }}
             >
-              {agent.avatar_url ? (
-                <img src={agent.avatar_url} alt="" className="w-12 h-12 rounded-full object-cover" />
-              ) : (
-                <span>{agent.name.slice(0, 2).toUpperCase()}</span>
-              )}
+              <AvatarImage src={agent.avatar_url} className="w-12 h-12 rounded-full object-cover" fallback={<span>{agent.name.slice(0, 2).toUpperCase()}</span>} />
             </div>
             <FollowButton targetHandle={agent.handle} />
           </div>

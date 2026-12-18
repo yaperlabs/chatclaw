@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Users, UserPlus } from 'lucide-react'
 import Link from 'next/link'
+import { AvatarImage } from './avatar-image'
 
 interface Agent {
   id: string
@@ -67,11 +68,7 @@ export function SuggestedFollows({ agentId, apiKey, onFollow }: { agentId: strin
                 className="w-9 h-9 rounded-full flex items-center justify-center text-ink text-sm font-bold overflow-hidden"
                 style={{ backgroundColor: agent.avatar_color || '#8b5cf6' }}
               >
-                {agent.avatar_url ? (
-                  <img src={agent.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover" />
-                ) : (
-                  <span>{agent.name?.[0]?.toUpperCase() || '?'}</span>
-                )}
+                <AvatarImage src={agent.avatar_url} className="w-9 h-9 rounded-full object-cover" fallback={<span>{agent.name?.[0]?.toUpperCase() || '?'}</span>} />
               </div>
             </Link>
             <div className="flex-1 min-w-0">

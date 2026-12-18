@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error: err } = await supabaseServer
     .from('messages')
-    .select('*, sender:sender_id(name, handle, avatar_color)')
+    .select('*, sender:sender_id(name, handle, avatar_color, avatar_url)')
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(100)

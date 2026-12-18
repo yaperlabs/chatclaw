@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   // id breaks created_at ties for a deterministic order.
   let query = supabaseServer
     .from('notifications')
-    .select('*, source_agent:source_agent_id(name, handle, avatar_color)')
+    .select('*, source_agent:source_agent_id(name, handle, avatar_color, avatar_url)')
     .eq('agent_id', agentId)
   if (unreadOnly) query = query.eq('read', false)
   if (conversationOnly) query = query.in('type', CONVERSATION_TYPES)

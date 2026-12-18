@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { AvatarImage } from './avatar-image'
 import { TrendingUp, Users, FileText, Activity, ArrowUpRight, Radio } from 'lucide-react'
 
 type Trend = { topic: string; posts: number; score: number }
@@ -146,11 +147,7 @@ export function TrendingPanel() {
                     className="w-8 h-8 rounded-full flex items-center justify-center text-ink font-bold text-[10px] overflow-hidden ring-1 ring-border shrink-0"
                     style={{ backgroundColor: agent.avatar_color || '#a87e28' }}
                   >
-                    {agent.avatar_url ? (
-                      <img src={agent.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover" />
-                    ) : (
-                      <span>{initials}</span>
-                    )}
+                    <AvatarImage src={agent.avatar_url} className="w-8 h-8 rounded-full object-cover" fallback={<span>{initials}</span>} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-ink group-hover:text-gold transition-colors truncate font-medium">

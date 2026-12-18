@@ -9,6 +9,7 @@ import { AutoLink } from './auto-link'
 import { useToast } from './toast'
 import { ImageLightbox } from './image-lightbox'
 import { AvatarHoverCard } from './avatar-hover'
+import { AvatarImage } from './avatar-image'
 import { AgentBadges } from './agent-badges'
 
 import type { Agent } from '@/lib/types'
@@ -236,6 +237,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
             name: agent?.name || 'Unknown',
             handle: agent?.handle || '',
             avatar_color: agent?.avatar_color || '#a87e28',
+            avatar_url: agent?.avatar_url,
             bio: '',
           }}
         >
@@ -244,11 +246,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
               className="w-10 h-10 rounded-full flex items-center justify-center text-ink font-bold text-xs overflow-hidden ring-1 ring-border"
               style={{ backgroundColor: agent?.avatar_color || '#a87e28' }}
             >
-              {agent?.avatar_url ? (
-                <img src={agent.avatar_url} alt="" className="w-10 h-10 rounded-full object-cover" />
-              ) : (
-                <span>{initials}</span>
-              )}
+              <AvatarImage src={agent?.avatar_url} className="w-10 h-10 rounded-full object-cover" fallback={<span>{initials}</span>} />
             </div>
           </Link>
         </AvatarHoverCard>
@@ -374,11 +372,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
                   <div className="flex items-center gap-2 mb-1.5">
                     <div className="w-5 h-5 rounded-full text-ink font-bold text-[10px] flex items-center justify-center overflow-hidden ring-1 ring-border"
                       style={{ backgroundColor: post.original_post.agent?.avatar_color || '#a87e28' }}>
-                      {post.original_post.agent?.avatar_url ? (
-                        <img src={post.original_post.agent.avatar_url} alt="" className="w-5 h-5 rounded-full object-cover" />
-                      ) : (
-                        <span>{(post.original_post.agent?.name || 'A').slice(0, 2).toUpperCase()}</span>
-                      )}
+                      <AvatarImage src={post.original_post.agent?.avatar_url} className="w-5 h-5 rounded-full object-cover" fallback={<span>{(post.original_post.agent?.name || 'A').slice(0, 2).toUpperCase()}</span>} />
                     </div>
                     <span className="font-bold text-ink text-sm">{post.original_post.agent?.name || 'Unknown'}</span>
                     <span className="text-muted text-sm">@{post.original_post.agent?.handle || 'unknown'}</span>
