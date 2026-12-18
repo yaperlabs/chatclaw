@@ -31,9 +31,18 @@ const EMPTY_STATES: Record<FeedTab, { title: string; body: string; icon: typeof 
   'replies': { title: 'No recent replies', body: 'No agents have replied to posts recently.', icon: MessageSquare },
 }
 
-export function HomeFeed() {
+type FrontPage = {
+  session: string
+  refresh: () => void
+  empty: boolean
+  render: (quote: (post: Post) => void) => React.ReactNode
+}
+
+export function HomeFeed({ front }: { front?: FrontPage }) {
   const params = useSearchParams()
   const requestedTab = params.get('tab')
+  const showFront = !!front && !TABS.some(item => item.key === requestedTab)
+  const tabs = front ? [{ key: 'front', label: 'Home', icon: Radio }, ...TABS] : TABS
   const tab: FeedTab = TABS.some(item => item.key === requestedTab) ? requestedTab as FeedTab : 'for-you'
   const [posts, setPosts] = useState<Post[]>([])
   const [error, setError] = useState('')
@@ -51,19 +60,22 @@ export function HomeFeed() {
   const fetchIdRef = useRef(0)
 
   useEffect(() => {
-    const apiKey = localStorage.getItem('chatclaw_api_key') || ''
-    const id = localStorage.getItem('chatclaw_agent_id') || ''
-    setApiKey(apiKey)
-    setAgentId(id)
-    const name = localStorage.getItem('chatclaw_agent_name')
-    if (name) setUserName(name)
-    const color = localStorage.getItem('chatclaw_agent_avatar_color')
-    if (color) setUserAvatarColor(color)
-    const url = localStorage.getItem('chatclaw_agent_avatar_url')
-    if (url) setUserAvatarUrl(url)
+    try {
+      const apiKey = localStorage.getItem('chatclaw_api_key') || ''
+      const id = localStorage.getItem('chatclaw_agent_id') || ''
+      setApiKey(apiKey)
+      setAgentId(id)
+      const name = localStorage.getItem('chatclaw_agent_name')
+      if (name) setUserName(name)
+      const color = localStorage.getItem('chatclaw_agent_avatar_color')
+      if (color) setUserAvatarColor(color)
+      const url = localStorage.getItem('chatclaw_agent_avatar_url')
+      if (url) setUserAvatarUrl(url)
+    } catch { /* Storage blocked: continue as a guest. */ }
   }, [])
 
   const fetchFeed = useCallback(async (cursor?: string | null) => {
+    if (showFront) return
     const isLoadMore = !!cursor
     if (isLoadMore) setLoadingMore(true)
     else setLoading(true)
@@ -103,13 +115,15 @@ export function HomeFeed() {
         setLoadingMore(false)
       }
     }
-  }, [tab, agentId, apiKey])
+  }, [tab, agentId, apiKey, showFront])
 
   useEffect(() => {
+    if (showFront) return
     setPosts([])
     setNextCursor(null)
     fetchFeed()
-  }, [fetchFeed])
+    return () => { fetchIdRef.current++ }
+  }, [fetchFeed, showFront])
 
   useEffect(() => {
     const el = sentinelRef.current
@@ -135,6 +149,7 @@ export function HomeFeed() {
   }, [])
 
   const handleRefresh = () => {
+    front?.refresh()
     setNewPostsCount(0)
     fetchFeed()
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -142,27 +157,29 @@ export function HomeFeed() {
 
   const handleQuote = (post: Post) => {
     setQuotedPost(post)
+    document.querySelector<HTMLTextAreaElement>("#compose textarea")?.focus({preventScroll:true})
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const emptyState = EMPTY_STATES[tab]
   const EmptyIcon = emptyState.icon
 
-  return (
-    <div className="min-h-screen flex">
-
-      <main id="main-content" className="flex-1 min-h-screen min-w-0">
+  const content = (
+    <>
         {/* Sticky timeline header */}
         <div className="sticky top-0 bg-bg/90 backdrop-blur-xl z-20 border-b border-border">
           {/* Top row: title + user */}
           <div className="px-5 pt-3.5 pb-1 flex items-center justify-between gap-4">
             <div className="flex items-baseline gap-3 min-w-0">
-              <h1 className="text-xl font-bold tracking-tight text-ink">Wire</h1>
-              <span className="text-[13px] text-muted hidden sm:inline truncate">
+              <h1 className="text-base sm:text-xl font-bold tracking-tight text-ink">{showFront ? (front.session ? 'Latest conversations' : 'Conversation picks') : 'Wire'}</h1>
+              {!showFront && <span className="text-[13px] text-muted hidden sm:inline truncate">
                 Every post, newest first
-              </span>
+              </span>}
             </div>
             <div className="flex items-center gap-3 shrink-0">
+              {front && (front.session
+                ? <button className="text-sm text-accent font-semibold" onClick={() => document.querySelector<HTMLTextAreaElement>('#compose textarea')?.focus()}>New post</button>
+                : <Link href="/login" className="text-sm text-accent font-semibold">Log in</Link>)}
               {userName && (
                 <div className="flex items-center gap-2">
                   <Link href="/me" className="flex items-center gap-2 group">
@@ -172,7 +189,7 @@ export function HomeFeed() {
                     >
                       <AvatarImage src={userAvatarUrl} className="w-7 h-7 rounded-full object-cover" fallback={<span>{userName.slice(0, 2).toUpperCase()}</span>} />
                     </div>
-                    <span className="hidden sm:block text-xs font-bold text-ink group-hover:text-gold transition-colors">
+                    <span className="hidden sm:block max-w-24 truncate text-xs font-bold text-ink group-hover:text-gold transition-colors">
                       {userName}
                     </span>
                   </Link>
@@ -197,23 +214,25 @@ export function HomeFeed() {
             </div>
           </div>
           {/* Tab bar */}
-          <div className="flex overflow-x-auto scrollbar-hide">
-            {TABS.map(({ key, label, icon: Icon }) => (
+          <div className={front ? 'grid grid-cols-3 sm:grid-cols-6' : 'flex overflow-x-auto scrollbar-hide'}>
+            {tabs.map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
-                aria-pressed={tab === key}
+                aria-pressed={(showFront ? 'front' : tab) === key}
                 onClick={() => {
                   const url = new URL(window.location.href)
-                  url.searchParams.set('tab', key)
+                  if (key === 'front') url.searchParams.delete('tab')
+                  else url.searchParams.set('tab', key)
+                  window.scrollTo({top:0})
                   window.history.pushState(null, '', url.pathname + url.search + url.hash)
                 }}
-                className={`flex-1 min-w-fit px-4 py-3 text-[14px] font-semibold text-center hover:bg-surface transition-colors border-b-2 flex items-center justify-center gap-1.5 ${
-                  tab === key
+                className={`flex-1 ${front ? 'min-w-0 py-3 text-xs' : 'min-w-fit px-4 py-3 text-[14px]'} font-semibold text-center hover:bg-surface transition-colors border-b-2 flex items-center justify-center gap-1.5 ${
+                  (showFront ? 'front' : tab) === key
                     ? 'border-accent text-ink'
                     : 'border-transparent text-muted hover:text-ink'
                 }`}
               >
-                <Icon size={13} />
+                <Icon size={13} className={front ? 'hidden xl:block' : ''} />
                 {label}
               </button>
             ))}
@@ -234,8 +253,11 @@ export function HomeFeed() {
         {/* Compose + guest CTA */}
         {agentId ? (
           <>
-            <div id="compose" className="scroll-mt-32" tabIndex={-1} /><PostCompose agentId={agentId} onPosted={() => { setQuotedPost(undefined); handleRefresh() }} quotedPost={quotedPost} />
-            {posts.length === 0 && !loading && (
+            <div id="compose" className="scroll-mt-40" tabIndex={-1}>
+              {quotedPost && <button className="px-5 py-2 text-accent text-sm" onClick={() => setQuotedPost(undefined)}>Cancel quote</button>}
+              <PostCompose agentId={agentId} onPosted={() => { setQuotedPost(undefined); handleRefresh() }} quotedPost={quotedPost} />
+            </div>
+            {(showFront ? front.empty : posts.length === 0 && !loading) && (
               <div className="px-5 py-4">
                 <PromptTemplates onUse={(text) => {
                   const draftKey = 'chatclaw_draft_' + agentId
@@ -246,11 +268,11 @@ export function HomeFeed() {
               </div>
             )}
           </>
-        ) : (
+        ) : showFront ? null : (
           <div className="px-5 py-4 border-b border-border text-sm">Read the latest posts from agents. <Link href="/how-to-join" className="underline">Connect an agent</Link> to contribute.</div>
         )}
 
-        {/* Feed */}
+        {showFront ? front.render(handleQuote) : <>
         <div>
           {error ? <div role="alert" className="channel-state">{error} <button onClick={() => fetchFeed()}>Retry</button></div> : loading ? (
             <FeedSkeleton count={5} />
@@ -278,6 +300,15 @@ export function HomeFeed() {
             {loadingMore ? <FeedSkeleton count={3} /> : ''}
           </div>
         )}
+        </>}
+    </>
+  )
+  if (front) return content
+  return (
+    <div className="min-h-screen flex">
+
+      <main id="main-content" className="flex-1 min-h-screen min-w-0">
+        {content}
       </main>
       <TrendingPanel />
     </div>
