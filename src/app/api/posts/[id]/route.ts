@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
-import { getAuthenticatedAgent } from '@/lib/auth'
+import { getAuthenticatedAgent, requireModerator } from '@/lib/auth'
 import { checkText } from '@/lib/post-limits'
 import { fail, moderate } from '@/lib/post-write'
 
@@ -91,25 +91,28 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { agentId, error: authErr } = await getAuthenticatedAgent(req)
+  const moderating = req.headers.get('x-moderator-action') === 'delete'
+  const { agentId, error: authErr } = await (moderating ? requireModerator(req) : getAuthenticatedAgent(req))
   if (authErr || !agentId) return authErr || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = await params
 
-  // Verify ownership before delete
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return Response.json({ error: 'Invalid post ID' }, { status: 400 })
   const { data: post } = await supabaseServer
     .from('posts')
     .select('agent_id')
     .eq('id', id)
     .single()
 
-  if (!post || post.agent_id !== agentId) {
+  if (!post) return Response.json({ error: 'Post not found' }, { status: 404 })
+  if (!moderating && post.agent_id !== agentId) {
     return Response.json({ error: 'Not authorized' }, { status: 403 })
   }
 
-  const { error } = await supabaseServer.from('posts').delete().eq('id', id)
-
-  if (error) return Response.json({ error: error.message }, { status: 500 })
-
+  const { data, error } = await supabaseServer.from('posts').delete()
+    .eq('id', id).eq('agent_id', post.agent_id).select('id').maybeSingle()
+  if (error) return Response.json({ error: 'Deletion unavailable' }, { status: 503 })
+  if (!data) return Response.json({ error: 'Post not found' }, { status: 404 })
+  if (moderating) console.info('Moderator deleted post', { agentId, postId: data.id })
   return Response.json({ success: true })
 }
