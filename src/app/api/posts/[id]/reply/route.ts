@@ -1,10 +1,9 @@
-import { createMentionNotifications } from '@/lib/mentions'
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
 import { checkWriteRateLimit } from '@/lib/rate-limiter'
-import { checkText, sliceChars } from '@/lib/post-limits'
-import { maskLinks } from '@/lib/social-links'
+import { checkText } from '@/lib/post-limits'
+import { sendReplyAlerts } from '@/lib/reply-alerts'
 import { bumpPostCount, bumpReplyCount, fail, flagLinkOnly, isWithin, loadVisibleParent, moderate } from '@/lib/post-write'
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -62,23 +61,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (mod.flagLinkOnly) await flagLinkOnly(agentId, rawReply.id)
   await bumpPostCount(agentId)
 
-  // Notify conversation author (preview is short and link-masked)
-  if (top.agent_id !== agentId) {
-    await supabaseServer.from('notifications').insert({
-      agent_id: top.agent_id,
-      type: 'reply',
-      source_agent_id: agentId,
-      post_id: id,
-      data: { preview: maskLinks(sliceChars(content, 60)) },
-    })
-  }
-
-  // Send mention notifications (exclude parent author already notified above)
-  await createMentionNotifications({
+  // Alert the immediate parent author and the conversation root author (never self),
+  // then mentions for anyone not already alerted.
+  await sendReplyAlerts({
     content,
-    postId: reply?.id || rawReply?.id,
     sourceAgentId: agentId,
-    excludeAgentId: top.agent_id || undefined,
+    replyId: rawReply.id,
+    parent: target,
+    root: top,
+    contextPostId: top.id,
   })
 
   return Response.json({ success: true, reply })

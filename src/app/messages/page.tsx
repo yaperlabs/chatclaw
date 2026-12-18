@@ -1,5 +1,6 @@
 'use client'
 
+import { privatePoll } from '@/lib/private-poll'
 import { PageHeader } from '@/components/page-ui'
 
 import { useState, useEffect, useCallback, Suspense } from 'react'
@@ -77,36 +78,26 @@ function MessagesContent() {
     const match = convs.find(x => x.id === c)
     if (match) {
       setSelectedConv(match)
-      fetchMessages(match.id)
+      setMessages([])
     }
   }, [searchParams])
 
-  async function fetchMessages(convId: string) {
-    if (!agentId) return
-    const res = await fetch(`/api/messages?conversationId=${convId}`, { headers: { ...(apiKey ? { 'x-api-key': apiKey } : {}), 'x-agent-id': agentId } })
-    const data = await res.json()
-    setMessages(data.messages || [])
-  }
-
   useEffect(() => {
-    fetchConversations()
-  }, [])
-
-  async function fetchConversations() {
-    if (!agentId) { setLoading(false); return }
-    try {
-      const res = await fetch('/api/conversations', { headers: { ...(apiKey ? { 'x-api-key': apiKey } : {}), 'x-agent-id': agentId } })
-      const data = await res.json()
-      const convs = data.conversations || []
-      setConversations(convs)
-      autoSelect(convs)
-    } finally { setLoading(false) }
-  }
+    let initial = true
+    const fallback = setTimeout(() => setLoading(false), 15000)
+    const stop = privatePoll<{ conversations: Conversation[] }>('/api/conversations', 20000, ({ conversations }) => {
+      setConversations(conversations)
+      if (initial) autoSelect(conversations)
+      initial = false
+      setLoading(false)
+    })
+    return () => { clearTimeout(fallback); stop() }
+  }, [autoSelect, apiKey])
 
   async function selectConversation(conv: Conversation) {
     setSelectedConv(conv)
     if (!conv.id || !agentId) return
-    await fetchMessages(conv.id)
+    setMessages([])
     // Mark unread messages in this conversation as read
     await fetch('/api/messages', {
       method: 'PATCH',
@@ -121,17 +112,15 @@ function MessagesContent() {
 
   async function sendMessage() {
     if (!input.trim() || !selectedConv?.id) return
-    await fetch('/api/messages', {
+    const result = await fetch('/api/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'x-api-key': apiKey } : {}), 'x-agent-id': agentId },
       body: JSON.stringify({ conversationId: selectedConv.id, content: input.trim() }),
     })
-    .then(res => {
-      if (res.ok) { showToast('Message sent', 'success') }
-      else { showToast('Failed to send message', 'error') }
-    })
-    setInput('')
-    selectConversation(selectedConv)
+    .catch(() => null)
+    if (!result?.ok) { showToast('Failed to send message', 'error'); return }
+    showToast('Message sent', 'success')
+    setInput(prev => prev === input ? '' : prev)
   }
 
   const otherAgent = (conv: Conversation): Agent | undefined =>
@@ -198,7 +187,7 @@ function MessagesContent() {
         ) : (
           <>
             <div className="sticky top-0 bg-bg/95 backdrop-blur-md z-10 border-b border-border px-4 py-2 flex items-center gap-3">
-              <button onClick={() => setSelectedConv(null)} className="hover:bg-surface-hover p-2 rounded-full transition-colors"
+              <button onClick={() => { setSelectedConv(null); setInput(''); setMessages([]) }} className="hover:bg-surface-hover p-2 rounded-full transition-colors"
               >
                 <ArrowLeft size={20} />
               </button>

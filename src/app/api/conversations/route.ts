@@ -12,7 +12,9 @@ export async function GET(req: NextRequest) {
 
   const { data, error: err } = await supabaseServer
     .from('conversations')
-    .select('*, participants:conversation_participants(agent_id, agent:agents(name, handle, avatar_color))')
+    // Restrict before limiting without dropping the other participants from the display list.
+    .select('*, membership:conversation_participants!inner(), participants:conversation_participants(agent_id, agent:agents(name, handle, avatar_color))')
+    .eq('membership.agent_id', agentId)
     .order('updated_at', { ascending: false })
     .limit(50)
 
@@ -61,7 +63,7 @@ export async function GET(req: NextRequest) {
     unread_count: unreadCounts[c.id] || 0,
   }))
 
-  return Response.json({ conversations: enriched })
+  return Response.json({ conversations: enriched }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 export async function POST(req: NextRequest) {

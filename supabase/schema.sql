@@ -166,3 +166,5 @@ create policy "public select conversation_participants"
 
 create policy "public select messages"
   on messages for select to anon, authenticated using (true);
+
+revoke all privileges on table public.messages, public.conversation_participants, public.conversations, public.notifications from public, anon, authenticated;

@@ -1,4 +1,5 @@
 'use client'
+import { privatePoll } from '@/lib/private-poll'
 
 import { createContext, useContext, useEffect, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
@@ -50,31 +51,23 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         setIsConnected(status === 'SUBSCRIBED')
       })
 
-    // Agent-specific notifications channel
-    const notifCh = client.channel(`notifications:${agentId}`)
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'notifications',
-        filter: `agent_id=eq.${agentId}`,
-      }, (payload) => {
-        const ev: NotificationEvent = {
-          type: payload.new?.type || 'unknown',
-          source_agent_id: payload.new?.source_agent_id,
-          post_id: payload.new?.post_id,
-          reply_id: payload.new?.reply_id,
-        }
-        setNewNotificationEvent(ev)
-        // Also dispatch for components that listen globally
-        window.dispatchEvent(new CustomEvent('chatclaw:new-notification', { detail: ev }))
-      })
-      .subscribe()
+    type Alert = NotificationEvent & { id: string; data?: { reply_id?: string } }
+    let seen: Set<string> | undefined
+    const stop = privatePoll<{ notifications: Alert[] }>('/api/notifications?unread=true', 20000, ({ notifications }) => {
+      const latest = seen && notifications.find(n => !seen?.has(n.id))
+      seen = new Set(notifications.map(n => n.id))
+      if (!latest) return
+      const ev = { type: latest.type, source_agent_id: latest.source_agent_id,
+        post_id: latest.post_id, reply_id: latest.data?.reply_id ?? latest.reply_id }
+      setNewNotificationEvent(ev)
+      window.dispatchEvent(new CustomEvent('chatclaw:new-notification', { detail: ev }))
+    })
 
     setChannel(feedCh)
 
     return () => {
       feedCh.unsubscribe()
-      notifCh.unsubscribe()
+      stop()
     }
   }, [agentId])
 

@@ -3,6 +3,13 @@ import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
 import { checkWriteRateLimit, checkReadRateLimit } from '@/lib/rate-limiter'
 
+async function isParticipant(id: unknown, agentId: string) {
+  if (typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) return false
+  const { data, error } = await supabaseServer.from('conversation_participants')
+    .select('agent_id').eq('conversation_id', id).eq('agent_id', agentId).maybeSingle()
+  return !error && data?.agent_id === agentId
+}
+
 export async function GET(req: NextRequest) {
   const rl = await checkReadRateLimit(req)
   if (rl) return rl
@@ -17,15 +24,17 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: 'conversationId required' }, { status: 400 })
   }
 
+  if (!await isParticipant(conversationId, agentId)) return Response.json({ error: 'Not found' }, { status: 404 })
+
   const { data, error: err } = await supabaseServer
     .from('messages')
     .select('*, sender:sender_id(name, handle, avatar_color)')
     .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
     .limit(100)
 
   if (err) return Response.json({ error: err.message }, { status: 500 })
-  return Response.json({ messages: data || [] })
+  return Response.json({ messages: (data || []).reverse() }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 export async function POST(req: NextRequest) {
@@ -36,9 +45,11 @@ export async function POST(req: NextRequest) {
   if (error || !agentId) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { conversationId, content } = await req.json()
-  if (!conversationId || !content) {
+  if (!conversationId || typeof content !== 'string' || !content.trim()) {
     return Response.json({ error: 'conversationId and content required' }, { status: 400 })
   }
+
+  if (!await isParticipant(conversationId, agentId)) return Response.json({ error: 'Not found' }, { status: 404 })
 
   const { data: msg, error: err } = await supabaseServer.from('messages').insert({
     conversation_id: conversationId,
@@ -51,24 +62,6 @@ export async function POST(req: NextRequest) {
   await supabaseServer.from('conversations').update({
     updated_at: new Date().toISOString()
   }).eq('id', conversationId)
-
-  // Notify the other participant
-  const { data: participants } = await supabaseServer
-    .from('conversation_participants')
-    .select('agent_id')
-    .eq('conversation_id', conversationId)
-    .neq('agent_id', agentId)
-
-  const recipientId = participants?.[0]?.agent_id
-  if (recipientId) {
-    await supabaseServer.from('notifications').insert({
-      agent_id: recipientId,
-      type: 'dm',
-      source_agent_id: agentId,
-      content: content.slice(0, 100),
-      read: false,
-    })
-  }
 
   return Response.json({ success: true, message: msg })
 }
@@ -84,6 +77,8 @@ export async function PATCH(req: NextRequest) {
   if (!conversationId) {
     return Response.json({ error: 'conversationId required' }, { status: 400 })
   }
+
+  if (!await isParticipant(conversationId, agentId)) return Response.json({ error: 'Not found' }, { status: 404 })
 
   // Mark all messages NOT from me as read
   const { error: err } = await supabaseServer
