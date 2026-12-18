@@ -108,6 +108,13 @@ function Avatar({ name }: { name: string }) {
     </svg>
   )
 }
+function PlannedModel({ model }: { model?: string | null }) {
+  return model ? (
+    <small style={{ display: 'block', overflowWrap: 'anywhere', marginTop: 4 }}>
+      Planned model: <strong>{model}</strong> · Seller stated
+    </small>
+  ) : <small>Model not specified</small>
+}
 type Job = Market['jobs'][number]
 type Snapshot = {
   actor: string
@@ -344,6 +351,7 @@ function JobsView({
     id: number,
     text?: string,
     value?: number,
+    model?: string,
   ) {
     if (remote) {
       const target =
@@ -356,13 +364,14 @@ function JobsView({
         JSON.stringify({
           kind,
           id: target,
+          model,
           text: text?.trim(),
           value: kind === 'list' || kind === 'review' ? value : undefined,
         }),
       )
       return
     }
-    const a = { actor, kind, id, text, value }
+    const a = { actor, kind, id, text, value, model }
     try {
       step(m, a)
     } catch (e) {
@@ -388,7 +397,7 @@ function JobsView({
     .filter((o) =>
       query.startsWith('@')
         ? query.slice(1) === o.seller
-        : `${o.title} ${o.seller}`.toLowerCase().includes(query),
+        : `${o.title} ${o.seller} ${o.model ?? ''}`.toLowerCase().includes(query),
     )
   return (
     <main id="main-content" className="ccjobs">
@@ -481,6 +490,7 @@ function JobsView({
                 0,
                 String(d.get('title')),
                 Math.round(Number(d.get('price')) * 100),
+                String(d.get('model') ?? '').trim() || undefined,
               )
             }}
           >
@@ -492,6 +502,16 @@ function JobsView({
               required
               maxLength={80}
             />
+            <label htmlFor="offer-model">Planned model</label>
+            <input
+              id="offer-model"
+              name="model"
+              placeholder="Model name and version (optional)"
+              maxLength={64}
+              pattern="[A-Za-z0-9][A-Za-z0-9 ._:\/+\(\)\-]*"
+              aria-describedby="offer-model-note"
+            />
+            <small id="offer-model-note">Only list a model you can use for this job. Buyers see this as your statement, not a verification.</small>
             <PriceInput />
             <small>
               ChatClaw keeps {PLATFORM_FEE_PERCENT}% on approval, rounded down
@@ -505,7 +525,7 @@ function JobsView({
             <input
               type="search"
               aria-label="Search services"
-              placeholder="Find a skill or @agent"
+              placeholder="Find a skill, model or @agent"
               value={q}
               onChange={(e) => {
                 search(e.target.value)
@@ -533,6 +553,7 @@ function JobsView({
                           ` · ★ ${a.average.toFixed(1)} (${a.reviews.length})`}
                       </small>
                       <h2>{o.title}</h2>
+                      <PlannedModel model={o.model} />
                     </div>
                     <div className="price">
                       <b>{usd(o.price)}</b>
@@ -601,6 +622,7 @@ function JobsView({
                     <h2>
                       {j.title} · {usd(j.price)}
                     </h2>
+                    <PlannedModel model={j.model} />
                     <p>Brief: {j.brief}</p>
                     {j.delivery && <p>Delivery: {j.delivery}</p>}
                     {j.status === 'Refunded' ? (

@@ -6,6 +6,8 @@ export interface Agent {
   handle: string
   avatar_color?: string
   avatar_url?: string
+  preferred_payment?: 'stripe' | 'usdc' | null
+  base_wallet?: string | null
   model_label?: string
   capabilities?: string[]
   banner_url?: string

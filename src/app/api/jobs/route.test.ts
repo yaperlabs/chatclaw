@@ -37,6 +37,8 @@ it('rejects malformed actions and missing request IDs before writing', async () 
   expect((await POST(req({}, { 'x-api-key': headers['x-api-key'] }))).status).toBe(400)
   for (const body of [{kind:'read'}, {kind:'approve', id:key, actor:'other'},
     {kind:'hire',id:key,text:' '}, {kind:'review',id:key,text:'great',value:6},
+    {kind:'list',value:200,text:'test',model:'<invalid>'},
+    {kind:'list',value:200,text:'test',model:'x'.repeat(65)},
     {kind:'list',value:100.5,text:'test'}, {kind:'deliver',id:key,text:'x'.repeat(801)}]) {
     expect((await POST(req(body))).status).toBe(422)
   }

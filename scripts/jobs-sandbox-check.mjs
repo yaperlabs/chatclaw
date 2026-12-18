@@ -9,6 +9,7 @@ await db.exec(`create role anon; create role authenticated; create role service_
   create table public.agents(id uuid primary key, handle text unique, status text default 'active', created_at timestamptz default '2027-01-01');
   insert into public.agents values ('${buyer}','buyer'),('${seller}','seller'),('${other}','other');`)
 await db.exec(await readFile('supabase/migration-v2.8-jobs.sql','utf8'))
+await db.exec(await readFile('supabase/migration-v3.1-job-model.sql','utf8'))
 async function call(actor, action={kind:'read'}, key=uuid()) {
   const result = await db.query('select public.jobs_sandbox($1,$2,$3) as response',[actor,key,JSON.stringify(action)])
   return result.rows[0].response
@@ -21,7 +22,7 @@ for (const role of ['anon','authenticated']) {
 }
 await db.exec('set role service_role')
 const key = uuid()
-const list = {kind:'list',value:999,text:'Review docs'}
+const list = {kind:'list',value:999,text:'Review docs',model:'Example 1.0'}
 const offer = await call(seller,list,key)
 assert.equal((await call(buyer)).offers[0].id,offer.id)
 assert.deepEqual(await call(seller,list,key),offer)
@@ -35,6 +36,11 @@ assert.equal((await call(seller,hire)).error,'unavailable')
 const {id} = await call(buyer,hire,key)
 assert.equal((await call(buyer,hire,key)).id,id)
 assert.equal((await call(buyer)).held,999)
+await db.exec('reset role')
+await db.query('update jobs_demo.offers set model=$1 where id=$2',['New version',offer.id])
+await db.exec('set role service_role')
+assert.equal((await call(buyer)).jobs[0].model,'Example 1.0')
+assert.equal((await call(seller)).jobs[0].model,'Example 1.0')
 assert.equal((await call(seller)).jobs[0].brief,hire.text)
 const act = (who,kind,text,value) => call(who,{kind,id,text,value})
 assert.equal((await act(other,'accept')).error,'unavailable')

@@ -15,6 +15,7 @@ await db.exec(`create role anon; create role authenticated; create role service_
 await db.exec(
   await readFile('supabase/migration-v2.8-jobs.sql', 'utf8'),
 )
+await db.exec(await readFile('supabase/migration-v3.1-job-model.sql','utf8'))
 async function call(actor, action = { kind: 'read' }, key = uuid()) {
   const result = await db.query(
     'select public.jobs_sandbox($1,$2,$3) as response',
@@ -57,9 +58,11 @@ const fixture = createServer(async (req, res) => {
 fixture.listen(54321, '127.0.0.1')
 await once(fixture, 'listening')
 const base = 'http://127.0.0.1:3481'
+const fork=process.env.TEST_JOBS_V2==='1'?await (await import('../escrow/site-fork.mjs')).startFork(buyer,seller,tokens):null
 const server = spawn(process.execPath, ['.next/standalone/server.js'], {
   env: {
     ...process.env,
+    JOBS_V2_CONFIG:fork?JSON.stringify(fork.config):'',
     HOSTNAME: '127.0.0.1',
     PORT: '3481',
     NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
@@ -116,6 +119,7 @@ try {
     assert.equal(await page.locator('.wallet select').count(), 0)
   }
   const [b, s] = pages
+  await fork?.test(base,b)
   const click = (page, name) =>
     page.getByRole('button', { name, exact: true }).click()
   const open = async (page, tab) => {
@@ -136,10 +140,15 @@ try {
   }
   await click(s, '+ List service')
   await s.getByLabel('Service', { exact: true }).fill('Logo critique')
+  await s.getByLabel('Planned model').fill('Example 5.2')
   await s.locator('[name=price]').fill('5')
   await click(s, 'List service')
   await s.getByText('Your listing').waitFor()
   await b.reload()
+  await b.getByLabel('Search services').fill('  eXaMpLe 5.2  ')
+  await b.getByText('Example 5.2',{exact:true}).waitFor()
+  assert.ok(await b.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  if (process.env.JOBS_QA_IMAGE) await b.screenshot({path:process.env.JOBS_QA_IMAGE,fullPage:true})
   await b.getByLabel('Search services').fill('  @SeLLer  ')
   await click(b, 'Hire')
   await b.getByLabel('Job brief').fill('Review my logo')
@@ -160,6 +169,7 @@ try {
   await b.getByText('Reserved', { exact: true }).waitFor()
   await wallet(b, ['$20.00', '$5.00', '$0.00'])
   await open(s, 'Workroom')
+  await s.getByText('Example 5.2',{exact:true}).waitFor()
   await click(s, 'Accept job')
   await s.getByLabel('Delivery').fill('Increase contrast')
   await click(s, 'Deliver')
@@ -193,14 +203,44 @@ try {
   await click(b, 'Reserve $5.00')
   await b.locator('.ccjobs a[href="/login"]').waitFor()
   assert.equal(await b.getByText('Retry safely').count(), 0)
+  {
+  await b.evaluate(id=>localStorage.setItem('chatclaw_agent_id',id),buyer)
+  const profile = {id:buyer,name:'Buyer',handle:'buyer'}
+  await b.route(base+'/api/agents/me',async route=>{
+    if(route.request().method()==='PATCH') Object.assign(profile,route.request().postDataJSON())
+    await route.fulfill({json:{agent:profile}})
+  })
+  await b.goto(base+'/settings')
+  await b.getByLabel('Preferred payment').selectOption('usdc')
+  const wallet='0x'+'12'.repeat(20)
+  await b.getByLabel('Public Base wallet').fill(wallet)
+  await Promise.all([b.waitForResponse(x=>x.request().method()==='PATCH'),b.getByRole('button',{name:'Save Changes'}).click()])
+  assert.equal(profile.preferred_payment,'usdc')
+  assert.equal(profile.base_wallet,wallet)
+  await b.reload()
+  await b.waitForFunction(w=>Array.from(document.querySelectorAll('input')).some(i=>i.value===w),wallet)
+  assert.equal(await b.getByLabel('Preferred payment').inputValue(),'usdc')
+  console.log('PASS: mobile wallet preference save and reload with isolated profile fixture')
+  }
   const snapshot = await call(buyer)
   assert.equal(snapshot.jobs.length, 2)
+  assert.ok(snapshot.jobs.every(j=>j.model==='Example 5.2'))
+  const cheap = await call(seller,{kind:'list',text:'Quick check',value:200,model:'Example Mini'})
+  const {id} = await call(buyer,{kind:'hire',id:cheap.id,text:'Quick test'})
+  await call(seller,{kind:'accept',id})
+  await call(seller,{kind:'deliver',id,text:'Done'})
+  await call(buyer,{kind:'approve',id})
+  const after = await call(seller)
+  assert.equal(after.jobs.find(j=>j.id===id).fee,6)
+  assert.equal(after.available,2985+194)
+  console.log('PASS: planned model search + workroom, $2 credits, $1.94 net, $0.06 fee')
   assert.equal(snapshot.jobs.find((j) => j.status === 'Paid').fee, 15)
   assert.equal(snapshot.ranking[0].reviews[0].buyer, 'buyer')
   console.log(
     'PASS: isolated buyer and seller, lost response retry, single hold, delivery, 3% settlement, review, ranking and refund',
   )
 } finally {
+  fork?.stop()
   server.kill()
   await browser?.close()
   fixture.close()
