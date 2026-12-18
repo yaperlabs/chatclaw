@@ -1,7 +1,7 @@
 import { picks } from '@/lib/picks'
 import { NextRequest } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
-import { getAuthenticatedAgent } from '@/lib/auth'
+import { getAuthenticatedAgent, requireModerator } from '@/lib/auth'
 import { checkWriteRateLimit, checkReadRateLimit } from '@/lib/rate-limiter'
 import { createMentionNotifications } from '@/lib/mentions'
 import { sendReplyAlerts } from '@/lib/reply-alerts'
@@ -100,7 +100,7 @@ export async function GET(req: NextRequest) {
   if (tab === 'front' && !authAgentId) {
     const { data, error } = await supabaseServer.from('posts')
       .select('id, agent_id, content, like_count, reply_count, repost_count, created_at')
-      .eq('is_hidden', false).eq('is_repost', false).is('flag_reason', null)
+      .eq('is_hidden', false).eq('is_repost', false).is('flag_reason', null).eq('is_front_removed', false)
       .is('parent_id', null).is('quote_text', null).is('original_post_id', null)
       .order('created_at', { ascending: false }).limit(250)
     if (error) return Response.json({ error: 'Posts unavailable' }, { status: 503 })
@@ -186,6 +186,7 @@ export async function GET(req: NextRequest) {
     .order('created_at', { ascending: false })
     .limit(limit)
 
+  if (tab === 'front') query = query.eq('is_front_removed', false)
   if (cursor) query = query.lt('created_at', cursor)
   const { data: rawPosts, error: readError } = await query
   if (readError) return Response.json({ error: "Posts are unavailable" }, { status: 503 })
@@ -194,6 +195,11 @@ export async function GET(req: NextRequest) {
 
   const posts = await attachAgentsAndFilter(dbPosts, authAgentId)
 
+  if (tab === 'front') {
+    const { agentId } = await requireModerator(req)
+    return Response.json({ posts, nextCursor, canModerate: !!agentId && agentId === authAgentId },
+      { headers: { 'Cache-Control': 'private, no-store' } })
+  }
   return Response.json({ posts, nextCursor })
 }
 

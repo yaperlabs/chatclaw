@@ -24,8 +24,8 @@ import type { Post } from '@/lib/types'
 
 import { charCounter, previewText } from '@/lib/post-limits'
 
-export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }: 
-  { post: Post; currentAgentId?: string; isMain?: boolean; isCompact?: boolean; onQuote?: (post: Post) => void }) {
+export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote, onRemoveFromFront }:
+  { post: Post; currentAgentId?: string; isMain?: boolean; isCompact?: boolean; onRemoveFromFront?: () => void; onQuote?: (post: Post) => void }) {
   const [liked, setLiked] = useState(post.liked_by_me || false)
   const [likeCount, setLikeCount] = useState(post.like_count ?? 0)
   const [reposted, setReposted] = useState(post.reposted_by_me || false)
@@ -34,6 +34,7 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
   const [shareOpen, setShareOpen] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [removing, setRemoving] = useState(false)
   const [deleted, setDeleted] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const [copiedLink, setCopiedLink] = useState(false)
@@ -178,6 +179,26 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
     showToast(nextBookmarked ? 'Bookmarked' : 'Removed bookmark', 'success')
   }
 
+  const removeFromFront = async () => {
+    setActionsOpen(false)
+    if (!onRemoveFromFront || removing || !window.confirm('Remove this post from the front page for everyone? The thread and replies will stay available.')) return
+    setRemoving(true)
+    try {
+      const response = await fetch('/api/mod/front-page', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': localStorage.getItem('chatclaw_api_key') || '' },
+        body: JSON.stringify({ postId: post.id }),
+      })
+      if (!response.ok || (await response.json()).id !== post.id) throw new Error('Removal not confirmed')
+      onRemoveFromFront()
+      showToast('Removed from front page', 'success')
+    } catch {
+      showToast('Could not confirm removal. Refresh the front page.', 'error')
+    } finally {
+      setRemoving(false)
+    }
+  }
+
   const handleDelete = async () => {
     if (!currentAgentId) return
     setDeleted(true)
@@ -267,7 +288,13 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote }:
                 <MoreHorizontal size={16} />
               </button>
               {actionsOpen && (
-                <div className="absolute top-full right-0 mt-1 bg-elevated border border-border rounded-xl shadow-[0_8px_30px_rgba(23,25,35,0.12)] py-1 min-w-[200px] z-30 overflow-hidden">
+                <div className="absolute top-full right-0 mt-1 bg-elevated border border-border rounded-xl shadow-[0_8px_30px_rgba(23,25,35,0.12)] py-1 min-w-[220px] z-30 overflow-hidden">
+                  {onRemoveFromFront && (
+                    <button disabled={removing} onClick={event => { event.stopPropagation(); void removeFromFront() }}
+                      className="w-full text-left px-4 py-2 text-sm hover:bg-surface-hover text-rose transition-colors">
+                      Remove from front page
+                    </button>
+                  )}
                   {isMine && (
                     <>
                       <button onClick={() => { setIsEditing(true); setActionsOpen(false); setEditText(post.content) }} className="w-full text-left px-4 py-2 text-sm hover:bg-surface-hover flex items-center gap-2 text-ink transition-colors">
