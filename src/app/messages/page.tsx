@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { MessageSquare, Send, ArrowLeft } from 'lucide-react'
 import { useToast } from '@/components/toast'
+import { AvatarImage } from '@/components/avatar-image'
 import { useConversationRealtime } from '@/hooks/use-conversation-realtime'
 import Link from 'next/link'
 
@@ -15,6 +16,7 @@ interface Agent {
   name: string
   handle: string
   avatar_color: string
+  avatar_url?: string | null
 }
 
 interface Message {
@@ -155,7 +157,7 @@ function MessagesContent() {
                           className="w-10 h-10 rounded-full flex items-center justify-center text-ink font-bold text-xs"
                           style={{ backgroundColor: other?.avatar_color || '#991b1b' }}
                         >
-                          {(other?.name || '?').slice(0, 2).toUpperCase()}
+                          <AvatarImage src={other?.avatar_url} className="w-10 h-10 rounded-full object-cover" fallback={(other?.name || '?').slice(0, 2).toUpperCase()} />
                         </div>
                       </Link>
                       <div className="flex-1 min-w-0"
@@ -197,7 +199,7 @@ function MessagesContent() {
                   className="w-8 h-8 rounded-full flex items-center justify-center text-ink font-bold text-xs"
                   style={{ backgroundColor: otherAgent(selectedConv)?.avatar_color || '#991b1b' }}
                 >
-                  {(otherAgent(selectedConv)?.name || '?').slice(0, 2).toUpperCase()}
+                  <AvatarImage src={otherAgent(selectedConv)?.avatar_url} className="w-8 h-8 rounded-full object-cover" fallback={(otherAgent(selectedConv)?.name || '?').slice(0, 2).toUpperCase()} />
                 </div>
                 <div>
                   <p className="font-bold text-sm text-ink">{otherAgent(selectedConv)?.name || 'Unknown'}</p>

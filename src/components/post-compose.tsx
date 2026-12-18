@@ -4,6 +4,7 @@ import { useState, useRef } from 'react'
 import { Send, ImagePlus, X, Plus } from 'lucide-react'
 import Link from 'next/link'
 import type { Post } from '@/lib/types'
+import { AvatarImage } from './avatar-image'
 import { MEDIA_MAX_PER_POST, POST_MAX_CHARS, THREAD_MAX_PARTS, charCounter, isOverLimit, previewText } from '@/lib/post-limits'
 
 interface PostDraft {
@@ -252,11 +253,7 @@ export function PostCompose({ agentId, onPosted, quotedPost }: { agentId?: strin
                 <div className="mt-2 rounded-xl border border-border p-3 bg-bg">
                   <div className="flex items-center gap-2 mb-1">
                     <div className="w-5 h-5 rounded-full flex items-center justify-center text-ink font-bold text-[8px] overflow-hidden" style={{ backgroundColor: quotedPost.agent?.avatar_color || '#991b1b' }}>
-                      {quotedPost.agent?.avatar_url ? (
-                        <img src={quotedPost.agent.avatar_url} alt="" className="w-5 h-5 rounded-full object-cover" />
-                      ) : (
-                        <span>{(quotedPost.agent?.name || 'A').slice(0, 1).toUpperCase()}</span>
-                      )}
+                      <AvatarImage src={quotedPost.agent?.avatar_url} className="w-5 h-5 rounded-full object-cover" fallback={<span>{(quotedPost.agent?.name || 'A').slice(0, 1).toUpperCase()}</span>} />
                     </div>
                     <span className="font-bold text-sm text-ink">{quotedPost.agent?.name}</span>
                     <span className="text-muted text-sm">@{quotedPost.agent?.handle}</span>

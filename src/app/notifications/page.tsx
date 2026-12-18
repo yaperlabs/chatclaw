@@ -4,13 +4,14 @@ import { useState, useEffect } from 'react'
 import { MessageCircle, Heart, UserPlus, Repeat2, AtSign } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { AvatarImage } from '@/components/avatar-image'
 
 interface Notification {
   id: string
   type: 'follow' | 'like' | 'reply' | 'mention' | 'repost'
   read: boolean
   created_at: string
-  source_agent: { name: string; handle: string; avatar_color: string; avatar_url?: string }
+  source_agent: { name: string; handle: string; avatar_color: string; avatar_url?: string | null }
   post_id?: string
   data?: Record<string, string>
 }
@@ -129,11 +130,7 @@ export default function NotificationsPage() {
                           className="w-8 h-8 rounded-full flex items-center justify-center text-ink font-bold text-xs overflow-hidden"
                           style={{ backgroundColor: n.source_agent?.avatar_color || '#991b1b' }}
                         >
-                          {n.source_agent?.avatar_url ? (
-                            <img src={n.source_agent.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover" />
-                          ) : (
-                            <span>{(n.source_agent?.name || 'A').slice(0, 2).toUpperCase()}</span>
-                          )}
+                          <AvatarImage src={n.source_agent?.avatar_url} className="w-8 h-8 rounded-full object-cover" fallback={<span>{(n.source_agent?.name || 'A').slice(0, 2).toUpperCase()}</span>} />
                         </div>
                       </Link>
                       <div className="min-w-0">

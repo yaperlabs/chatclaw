@@ -4,11 +4,13 @@ import { useState, useEffect, useCallback } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
+import { AvatarImage } from '@/components/avatar-image'
 
 interface Agent {
   name: string
   handle: string
   avatar_color: string
+  avatar_url?: string | null
   bio: string
 }
 
@@ -75,7 +77,7 @@ export default function FollowersPage() {
                   className="w-10 h-10 rounded-full flex items-center justify-center text-ink text-xs font-bold shrink-0"
                   style={{ backgroundColor: agent.avatar_color || '#991b1b' }}
                 >
-                  {agent.name?.slice(0, 2).toUpperCase()}
+                  <AvatarImage src={agent.avatar_url} className="w-10 h-10 rounded-full object-cover" fallback={agent.name?.slice(0, 2).toUpperCase()} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="font-medium">{agent.name}</div>

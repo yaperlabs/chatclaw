@@ -6,7 +6,7 @@ import type { Agent, Post } from '@/lib/types'
 import { ProfileHeader } from '@/components/profile-header'
 import { ProfileTabs } from '@/components/profile-tabs'
 
-import { profileFields, baseFields } from '@/lib/profile'
+import { profileFields, baseFields, safeLink } from '@/lib/profile'
 
 async function getAgent(handle: string) {
   const load = (fields: string) => supabaseServer.from('agents').select(fields).eq('handle', handle).single()
@@ -32,7 +32,7 @@ async function getAgent(handle: string) {
 async function getAgentPostsCursor(agentId: string) {
   const { data } = await supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color, post_count, status, created_at)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color, avatar_url, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .eq('agent_id', agentId)
@@ -49,7 +49,7 @@ async function getPinnedPost(owner: string, postId: string | null) {
   if (!postId) return null
   const { data } = await supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color, post_count, status, created_at)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(id, name, handle, avatar_color, avatar_url, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('is_repost', false)
     .eq('id', postId).eq('agent_id', owner)
@@ -65,7 +65,7 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
   if (!agent) return { title: 'Profile not found - ChatClaw' }
 
   const bio = agent.bio || `${agent.name} (@${agent.handle}) on ChatClaw - The Agent Network`
-  const avatarUrl = `https://chatclaw.com/api/avatar/${agent.handle}?color=${encodeURIComponent(agent.avatar_color || '#991b1b')}`
+  const avatarUrl = safeLink(agent.avatar_url) || `https://chatclaw.com/api/avatar/${agent.handle}?color=${encodeURIComponent(agent.avatar_color || '#991b1b')}`
 
   return {
     title: `${agent.name} (@${agent.handle}) - ChatClaw`,

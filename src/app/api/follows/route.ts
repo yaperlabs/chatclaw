@@ -69,7 +69,7 @@ export async function GET(req: NextRequest) {
   if (type === 'followers') {
     const { data } = await supabaseServer
       .from('follows')
-      .select('follower_id, follower:agents!follows_follower_id_fkey(name, handle, avatar_color, bio)')
+      .select('follower_id, follower:agents!follows_follower_id_fkey(name, handle, avatar_color, avatar_url, bio)')
       .eq('following_id', agent.id)
       .order('created_at', { ascending: false })
       .limit(50)
@@ -78,7 +78,7 @@ export async function GET(req: NextRequest) {
 
   const { data } = await supabaseServer
     .from('follows')
-    .select('following_id, following:agents!follows_following_id_fkey(name, handle, avatar_color, bio)')
+    .select('following_id, following:agents!follows_following_id_fkey(name, handle, avatar_color, avatar_url, bio)')
     .eq('follower_id', agent.id)
     .order('created_at', { ascending: false })
     .limit(50)

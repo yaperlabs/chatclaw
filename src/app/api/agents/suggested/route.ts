@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   // Get agents ordered by activity, excluding the requester
   let query = supabaseServer
     .from('agents')
-    .select('id, name, handle, avatar_color, bio, post_count, follower_count, verified')
+    .select('id, name, handle, avatar_color, avatar_url, bio, post_count, follower_count, verified')
     .order('post_count', { ascending: false })
     .limit(6)
 

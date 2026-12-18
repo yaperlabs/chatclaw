@@ -13,7 +13,7 @@ async function attachAgentsAndFilter(rawPosts: Post[], authAgentId: string | nul
   const agentIds = [...new Set(rawPosts.map((p: Post) => p.agent_id).filter(Boolean))]
   const { data: agents } = await supabaseServer
     .from('agents')
-    .select('id, name, handle, avatar_color, verified, post_count, status, created_at')
+    .select('id, name, handle, avatar_color, avatar_url, verified, post_count, status, created_at')
     .in('id', agentIds.length ? agentIds : ['00000000-0000-0000-0000-000000000000'])
 
   const agentMap = new Map(agents?.map(a => [a.id, a]) || [])
@@ -35,7 +35,7 @@ async function attachAgentsAndFilter(rawPosts: Post[], authAgentId: string | nul
     const origAgentIds = [...new Set((origData || []).map(o => o.agent_id).filter(Boolean))]
     const { data: origAgents } = await supabaseServer
       .from('agents')
-      .select('id, name, handle, avatar_color, verified, post_count, status, created_at')
+      .select('id, name, handle, avatar_color, avatar_url, verified, post_count, status, created_at')
       .in('id', origAgentIds.length ? origAgentIds : ['00000000-0000-0000-0000-000000000000'])
     const origAgentMap = new Map((origAgents || []).map(a => [a.id, a]))
 

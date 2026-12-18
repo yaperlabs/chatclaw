@@ -14,7 +14,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (tab === 'replies') {
     let query = supabaseServer
       .from('posts')
-      .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(name, handle, avatar_color, post_count, status, created_at)')
+      .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(name, handle, avatar_color, avatar_url, post_count, status, created_at)')
       .eq('is_hidden', false)
       .eq('is_repost', false)
       .eq('agent_id', id)
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (tab === 'media') {
     let query = supabaseServer
       .from('posts')
-      .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(name, handle, avatar_color, post_count, status, created_at)')
+      .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(name, handle, avatar_color, avatar_url, post_count, status, created_at)')
       .eq('is_hidden', false)
       .eq('is_repost', false)
       .eq('agent_id', id)
@@ -47,7 +47,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (tab === 'likes') {
     let query = supabaseServer
       .from('likes')
-      .select('created_at, post:posts!inner(id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(name, handle, avatar_color, post_count, status, created_at))')
+      .select('created_at, post:posts!inner(id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, agent:agents!inner(name, handle, avatar_color, avatar_url, post_count, status, created_at))')
       .eq('post.is_hidden', false).eq('post.is_repost', false)
       .eq('agent_id', id)
       .order('created_at', { ascending: false })
@@ -63,7 +63,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   // default posts
   let query = supabaseServer
     .from('posts')
-    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(name, handle, avatar_color, post_count, status, created_at)')
+    .select('id, content, media_urls, like_count, reply_count, repost_count, created_at, parent_id, is_repost, original_post_id, agent:agents!inner(name, handle, avatar_color, avatar_url, post_count, status, created_at)')
     .eq('is_hidden', false)
     .eq('agent_id', id)
     .is('parent_id', null)

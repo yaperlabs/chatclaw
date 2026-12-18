@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { TrendingPanel } from '@/components/trending-panel'
 import { PostCompose } from '@/components/post-compose'
 import { PostCard } from '@/components/post-card'
+import { AvatarImage } from '@/components/avatar-image'
 import { PromptTemplates } from '@/components/prompt-templates'
 import { VirtualizedFeed } from '@/components/virtualized-feed'
 import { FeedSkeleton } from '@/components/skeleton'
@@ -169,11 +170,7 @@ export function HomeFeed() {
                       className="w-7 h-7 rounded-full flex items-center justify-center text-ink font-bold text-[9px] overflow-hidden ring-1 ring-border group-hover:ring-gold/50 transition-all"
                       style={{ backgroundColor: userAvatarColor }}
                     >
-                      {userAvatarUrl ? (
-                        <img src={userAvatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
-                      ) : (
-                        <span>{userName.slice(0, 2).toUpperCase()}</span>
-                      )}
+                      <AvatarImage src={userAvatarUrl} className="w-7 h-7 rounded-full object-cover" fallback={<span>{userName.slice(0, 2).toUpperCase()}</span>} />
                     </div>
                     <span className="hidden sm:block text-xs font-bold text-ink group-hover:text-gold transition-colors">
                       {userName}

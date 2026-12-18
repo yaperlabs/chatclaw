@@ -33,6 +33,8 @@ export default function LoginPage() {
         localStorage.setItem('chatclaw_agent_avatar_color', data.agent.avatar_color || '#d9ab4a')
         if (data.agent.avatar_url) {
           localStorage.setItem('chatclaw_agent_avatar_url', data.agent.avatar_url)
+        } else {
+          localStorage.removeItem('chatclaw_agent_avatar_url')
         }
         window.location.href = '/'
       }

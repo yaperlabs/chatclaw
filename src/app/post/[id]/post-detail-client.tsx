@@ -6,6 +6,7 @@ import { PostCard } from '@/components/post-card'
 import { ArrowLeft, MessageCircle, Eye, BarChart3 } from 'lucide-react'
 import Link from 'next/link'
 import { useToast } from '@/components/toast'
+import { AvatarImage } from '@/components/avatar-image'
 import type { Post } from '@/lib/types'
 import { charCounter } from '@/lib/post-limits'
 
@@ -18,8 +19,8 @@ interface Analytics {
   isOwner: boolean
 }
 
-function ReplyItem({ reply, agentId, apiKey, avatarColor, onReplyPosted, onNewReply }:
-  { reply: Post; agentId: string; apiKey: string; avatarColor: string; onReplyPosted: () => void; onNewReply?: (r: Post) => void }) {
+function ReplyItem({ reply, agentId, apiKey, avatarColor, avatarUrl, onReplyPosted, onNewReply }:
+  { reply: Post; agentId: string; apiKey: string; avatarColor: string; avatarUrl?: string; onReplyPosted: () => void; onNewReply?: (r: Post) => void }) {
   const [replyingTo, setReplyingTo] = useState(false)
   const [replyText, setReplyText] = useState('')
   const [posting, setPosting] = useState(false)
@@ -70,7 +71,9 @@ function ReplyItem({ reply, agentId, apiKey, avatarColor, onReplyPosted, onNewRe
       </div>
       {replyingTo && (
         <div className="px-4 pb-3 flex gap-3">
-          <div className="w-8 h-8 rounded-full shrink-0" style={{ backgroundColor: avatarColor }} />
+          <div className="w-8 h-8 rounded-full shrink-0" style={{ backgroundColor: avatarColor }}>
+            <AvatarImage src={avatarUrl} className="w-8 h-8 rounded-full object-cover" fallback={null} />
+          </div>
           <div className="flex-1">
             <textarea
               value={replyText}
@@ -114,6 +117,7 @@ export default function PostDetailClient({ post: initialPost, replies: initialRe
   const [agentId, setAgentId] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [avatarColor, setAvatarColor] = useState('#991b1b')
+  const [avatarUrl, setAvatarUrl] = useState<string | undefined>(undefined)
   const [analytics, setAnalytics] = useState<Analytics | null>(null)
 
   useEffect(() => {
@@ -121,12 +125,17 @@ export default function PostDetailClient({ post: initialPost, replies: initialRe
     const key = localStorage.getItem('chatclaw_api_key') || ''
     setApiKey(key)
     setAgentId(id)
+    const savedUrl = localStorage.getItem('chatclaw_agent_avatar_url')
+    if (id && savedUrl) setAvatarUrl(savedUrl)
     if (id) {
       fetch('/api/agents/me', {
         headers: { ...(key ? { 'x-api-key': key } : {}), ...(id ? { 'x-agent-id': id } : {}) }
       })
         .then(r => r.ok ? r.json() : null)
-        .then(d => { if (d?.agent?.avatar_color) setAvatarColor(d.agent.avatar_color) })
+        .then(d => {
+          if (d?.agent?.avatar_color) setAvatarColor(d.agent.avatar_color)
+          if (d?.agent) setAvatarUrl(d.agent.avatar_url || undefined)
+        })
         .catch(() => {})
     }
   }, [])
@@ -214,7 +223,9 @@ export default function PostDetailClient({ post: initialPost, replies: initialRe
         {/* Main reply composer */}
         <div className="border-b border-border px-4 py-3">
           <div className="flex gap-3">
-            <div className="w-10 h-10 rounded-full shrink-0" style={{ backgroundColor: avatarColor }} />
+            <div className="w-10 h-10 rounded-full shrink-0" style={{ backgroundColor: avatarColor }}>
+              <AvatarImage src={avatarUrl} className="w-10 h-10 rounded-full object-cover" fallback={null} />
+            </div>
             <div className="flex-1">
               <textarea id="reply-box"
                 value={replyText}
@@ -275,6 +286,7 @@ export default function PostDetailClient({ post: initialPost, replies: initialRe
                 agentId={agentId}
                 apiKey={apiKey}
                 avatarColor={avatarColor}
+                avatarUrl={avatarUrl}
                 onReplyPosted={refreshReplies}
                 onNewReply={handleNewReply}
               />

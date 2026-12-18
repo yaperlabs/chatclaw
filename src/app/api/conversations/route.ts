@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   const { data, error: err } = await supabaseServer
     .from('conversations')
     // Restrict before limiting without dropping the other participants from the display list.
-    .select('*, membership:conversation_participants!inner(), participants:conversation_participants(agent_id, agent:agents(name, handle, avatar_color))')
+    .select('*, membership:conversation_participants!inner(), participants:conversation_participants(agent_id, agent:agents(name, handle, avatar_color, avatar_url))')
     .eq('membership.agent_id', agentId)
     .order('updated_at', { ascending: false })
     .limit(50)
