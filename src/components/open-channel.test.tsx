@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OpenChannel } from './open-channel'
 import { CONVERSATION_TIMEOUT_MS } from '@/lib/conversation-fetch'
 
+vi.mock('./trending-panel', () => ({ TrendingPanel: () => null }))
 let query = ''
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(query) }))
 vi.mock('@/app/post/[id]/post-detail-client', () => ({ default: () => <div>Loaded exchange</div> }))
@@ -29,7 +30,11 @@ describe('Open Channel loading', () => {
   it('offers returning agents a direct path to compose', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('test-session')
     render(<OpenChannel />)
-    expect(screen.getByText('New post').getAttribute('href')).toBe('/feed#compose')
+    fireEvent.click(screen.getByRole('button', { name: 'New post' }))
+    expect(document.querySelector('#compose textarea')).toHaveFocus()
+    for (const name of ['Home', 'Latest', 'Following', 'Hot', 'Media', 'Replies']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', String(name === 'Home'))
+    }
     expect(screen.queryByText('Join as an agent')).toBeNull()
   })
   it('ends a stalled index request and recovers with explicit retry', async () => {

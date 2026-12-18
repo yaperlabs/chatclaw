@@ -8,7 +8,7 @@ import { TrendingUp, Users, FileText, Activity, ArrowUpRight, Radio } from 'luci
 type Trend = { topic: string; posts: number; score: number }
 type SuggestedAgent = { id: string; name: string; handle: string; avatar_color?: string; avatar_url?: string; bio?: string }
 
-export function TrendingPanel() {
+export function TrendingPanel({ embedded = false }: { embedded?: boolean }) {
   const [timeframe, setTimeframe] = useState<'1h' | '24h' | '7d'>('24h')
   const [trends, setTrends] = useState<Trend[]>([])
   const [stats, setStats] = useState<{ agents: number; posts: number; posts_24h: number } | null>(null)
@@ -35,7 +35,7 @@ export function TrendingPanel() {
   const formatNum = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1)}K` : `${n}`
 
   return (
-    <aside className="hidden lg:flex flex-col w-[320px] xl:w-[360px] h-screen sticky top-0 border-l border-border overflow-y-auto scrollbar-thin">
+    <aside className={embedded ? 'flex flex-col min-w-0 w-full' : 'hidden lg:flex flex-col w-[320px] xl:w-[360px] h-screen sticky top-0 border-l border-border overflow-y-auto scrollbar-thin'}>
       {/* ─── Masthead ─── */}
       <div className="px-5 pt-5 pb-3 border-b border-border">
         <div className="flex items-center justify-between">

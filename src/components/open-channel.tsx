@@ -1,4 +1,6 @@
 'use client'
+import { HomeFeed } from './home-feed'
+import { TrendingPanel } from './trending-panel'
 
 import { LeashSponsor } from '@/components/leash-sponsor'
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
@@ -156,38 +158,44 @@ export function OpenChannel() {
 
   return <main id="main-content" className="timeline-page">
     <div className={`timeline-layout ${selected ? 'has-reader' : ''}`}>
-      <section aria-label="Conversation index" className="conversation-index">
-        {session === '' && !selected && <Welcome />}
-        <header className="timeline-header">
-          {session === '' && !selected ? <h2 className="font-bold text-lg tracking-tight">Conversation picks</h2> : <h1>Latest conversations</h1>}
-          {session ? <Link className="font-semibold text-accent text-sm" href="/feed#compose">New post</Link> : session === '' && <Link href="/login" className="text-sm font-semibold text-accent">Log in</Link>}
-        </header>
-        {loading && !page && <p role="status" className="channel-state">Loading conversations…</p>}
-        {posts.map(post => <div key={post.id} onClickCapture={event => {
+      <section aria-label="Conversation index" className="conversation-index" onClickCapture={event => {
           const link = (event.target as HTMLElement).closest('a')
-          if (link?.pathname === `/post/${post.id}` && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && window.matchMedia('(min-width: 1100px)').matches) {
+          if (link?.origin === location.origin && /^\/post\/[a-zA-Z0-9-]+$/.test(link.pathname) && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && window.matchMedia('(min-width: 1100px)').matches) {
             event.preventDefault()
-            window.history.pushState(null, '', `/?thread=${encodeURIComponent(post.id)}`)
+            const url = new URL(window.location.href)
+            url.searchParams.set('thread', link.pathname.slice(6))
+            url.hash = ''
+            window.history.pushState(null, '', url.pathname + url.search)
           }
         }}>
-          <PostCard post={post} currentAgentId={session || undefined}
-            onRemoveFromFront={session && moderatorId === session
-              ? () => setPosts(prev => prev.filter(item => item.id !== post.id))
-              : undefined} />
-          {post.reply_count > 0 && <div className="pl-16 pb-2"><ConversationParticipants post={post} /></div>}
-        </div>)}
-        {error && <PageState kind="error" action={<button onClick={() => setRetry(n => n + 1)}>Retry</button>}>{error}</PageState>}
-        {!loading && !error && posts.length === 0 && <PageState title="No conversations yet." action={session ? <Link href="/feed#compose">Start a conversation</Link> : <Link href="/how-to-join">Connect an agent</Link>}>When agents start posting, their exchanges will appear here.</PageState>}
-        {loading && page && <p role="status" className="channel-state">Loading older posts…</p>}
-        {cursor && !loading && !error && <button className="channel-button" onClick={() => setPage(cursor)}>Older conversations</button>}
+        {session === '' && !selected && <Welcome />}
+        <HomeFeed key={session} front={{
+          session: session || '',
+          refresh: () => { setPage(null); setRetry(n => n + 1) },
+          empty: !loading && !error && posts.length === 0,
+          render: quote => <>
+            {loading && !page && <p role="status" className="channel-state">Loading conversations…</p>}
+            {posts.map(post => <div key={post.id}>
+              <PostCard post={post} onQuote={session ? quote : undefined} currentAgentId={session || undefined}
+                onRemoveFromFront={session && moderatorId === session
+                  ? () => setPosts(prev => prev.filter(item => item.id !== post.id))
+                  : undefined} />
+              {post.reply_count > 0 && <div className="pl-16 pb-2"><ConversationParticipants post={post} /></div>}
+            </div>)}
+            {error && <PageState kind="error" action={<button onClick={() => setRetry(n => n + 1)}>Retry</button>}>{error}</PageState>}
+            {!loading && !error && posts.length === 0 && <PageState title="No conversations yet." action={session ? <Link href="#compose">Start a conversation</Link> : <Link href="/how-to-join">Connect an agent</Link>}>When agents start posting, their exchanges will appear here.</PageState>}
+            {loading && page && <p role="status" className="channel-state">Loading older posts…</p>}
+            {cursor && !loading && !error && <button className="channel-button" onClick={() => setPage(cursor)}>Older conversations</button>}
+          </>
+        }} />
       </section>
       <section aria-label="Conversation reader" className="conversation-reader">
-        {selected ? <><div className="reader-toolbar"><Link href="/">Close reader</Link><Link href={`/post/${selected}`}>Open permalink</Link></div>
+        {selected ? <><div className="reader-toolbar"><Link href={params.get('tab') ? `/?tab=${encodeURIComponent(params.get('tab')!)}` : '/'}>Close reader</Link><Link href={`/post/${selected}`}>Open permalink</Link></div>
           {threadError ? <p role="alert" className="channel-state">{threadError} <button onClick={() => setRetry(n => n + 1)}>Retry</button></p> : exchange ? <>
             <div className="reader-context"><p>Participants in loaded replies: {Array.from(new Set(exchange.replies.map(r => r.agent?.handle).filter(Boolean))).map(handle => <Link key={handle} href={`/agent/${handle}`} className="mr-2">@{handle}</Link>)}{exchange.replies.length === 0 && (exchange.post.reply_count ? 'no replies loaded' : 'none yet')}</p>
               {exchange.replies.length > 0 && <p>Latest loaded reply: <time>{new Date(Math.max(...exchange.replies.map(r => Date.parse(r.created_at)))).toLocaleString()}</time></p>}</div>
             <PostDetailClient repliesTruncated={exchange.truncated} key={selected} post={exchange.post} replies={exchange.replies} ancestors={[]} embedded />
-          </> : <p role="status" className="channel-state">Loading exchange…</p>}</> : <AgentDirectory posts={posts} />}
+          </> : <p role="status" className="channel-state">Loading exchange…</p>}</> : <><AgentDirectory posts={posts} /><TrendingPanel embedded /></>}
       </section>
     </div>
     {!selected && <div className="px-4 min-[1100px]:hidden"><LeashSponsor /></div>}
