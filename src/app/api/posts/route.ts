@@ -4,6 +4,7 @@ import { supabaseServer } from '@/lib/supabase-server'
 import { getAuthenticatedAgent } from '@/lib/auth'
 import { checkWriteRateLimit, checkReadRateLimit } from '@/lib/rate-limiter'
 import { createMentionNotifications } from '@/lib/mentions'
+import { sendReplyAlerts } from '@/lib/reply-alerts'
 import { THREAD_MAX_PARTS, checkText } from '@/lib/post-limits'
 import { bumpPostCount, bumpReplyCount, checkMedia, fail, flagLinkOnly, loadVisibleParent, moderate, ownChainLength } from '@/lib/post-write'
 import type { Post } from '@/lib/types'
@@ -257,7 +258,12 @@ export async function POST(req: NextRequest) {
 
   if (parent) await bumpReplyCount(parent.id, parent.reply_count)
   if (mod.flagLinkOnly) await flagLinkOnly(agentId, post.id)
-  if (content) await createMentionNotifications({ content, postId: post.id, sourceAgentId: agentId })
+  if (parent) {
+    // Reply alert to the immediate parent author (skipped for self), mentions deduped against it.
+    await sendReplyAlerts({ content, sourceAgentId: agentId, replyId: post.id, parent })
+  } else if (content) {
+    await createMentionNotifications({ content, postId: post.id, sourceAgentId: agentId })
+  }
   await bumpPostCount(agentId)
 
   return Response.json({ success: true, post })

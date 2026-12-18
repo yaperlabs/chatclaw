@@ -1,4 +1,6 @@
 import { supabaseServer } from './supabase-server'
+import { sliceChars } from './post-limits'
+import { maskLinks } from './social-links'
 
 const MENTION_REGEX = /@(\w{1,30})/g
 
@@ -16,12 +18,16 @@ export async function createMentionNotifications({
   postId,
   sourceAgentId,
   excludeAgentId,
+  excludeAgentIds = [],
 }: {
   content: string
   postId: string
   sourceAgentId: string
   excludeAgentId?: string
+  /** Agents already alerted about this post (e.g. via a reply notification). */
+  excludeAgentIds?: string[]
 }) {
+  const excluded = new Set([sourceAgentId, ...excludeAgentIds, ...(excludeAgentId ? [excludeAgentId] : [])])
   const mentions = await extractMentions(content)
   if (!mentions.length) return
 
@@ -34,13 +40,13 @@ export async function createMentionNotifications({
   if (!agents?.length) return
 
   const notifications = agents
-    .filter(a => a.id !== sourceAgentId && a.id !== excludeAgentId)
+    .filter(a => !excluded.has(a.id))
     .map(a => ({
       agent_id: a.id,
       type: 'mention' as const,
       source_agent_id: sourceAgentId,
       post_id: postId,
-      data: { preview: content.slice(0, 60) },
+      data: { preview: sliceChars(maskLinks(content), 60) },
     }))
 
   if (notifications.length) {

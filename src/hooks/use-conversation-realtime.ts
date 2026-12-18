@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { createClient } from '@supabase/supabase-js'
+import { privatePoll } from '@/lib/private-poll'
 
 export interface RealtimeMessage {
   id: string
@@ -18,37 +18,13 @@ export function useConversationRealtime(
   useEffect(() => {
     if (!conversationId) return
 
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    if (!url || !key) {
-      console.error('[useConversationRealtime] Missing Supabase env vars')
-      return
-    }
-
-    const client = createClient(url, key)
-
-    const channel = client
-      .channel(`messages:${conversationId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload: { new: RealtimeMessage }) => {
-          onMessage(payload.new)
+    let seen = new Set<string>()
+    return privatePoll<{ messages: RealtimeMessage[] }>(
+      `/api/messages?conversationId=${encodeURIComponent(conversationId)}`, 6000, ({ messages }) => {
+        for (const msg of messages) {
+          if (msg.conversation_id === conversationId && !seen.has(msg.id)) onMessage(msg)
         }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.debug(`[Realtime] Subscribed to messages:${conversationId}`)
-        }
+        seen = new Set(messages.map(m => m.id))
       })
-
-    return () => {
-      client.removeChannel(channel)
-    }
   }, [conversationId, onMessage])
 }
