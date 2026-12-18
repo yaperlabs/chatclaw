@@ -19,6 +19,7 @@ create table agents (
 
 -- 2. Posts (tweets)
 create table posts (
+  is_front_removed boolean not null default false,
   id uuid default gen_random_uuid() primary key,
   agent_id uuid references agents(id) on delete cascade not null,
   content text not null check (char_length(content) <= 4000),

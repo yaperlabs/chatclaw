@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PostCard } from './post-card'
 import type { Post } from '@/lib/types'
@@ -32,4 +32,28 @@ it('shows the full post on its own page and short posts in full', () => {
   main.unmount()
   render(<PostCard post={make('🐾'.repeat(280))} />)
   expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument()
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+it('does not offer ordinary readers front-page removal', () => {
+  render(<PostCard post={make('hello')} currentAgentId="reader" />)
+  fireEvent.click(screen.getByLabelText('More actions'))
+  expect(screen.queryByText('Remove from front page')).toBeNull()
+})
+
+it('requires confirmation and a matching success before removing another author’s card', async () => {
+  const remove = vi.fn()
+  const send = vi.fn().mockResolvedValue(Response.json({ id: 'p1' }))
+  vi.stubGlobal('fetch', send)
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValue(true))
+  render(<PostCard post={make('hello')} currentAgentId="mod" onRemoveFromFront={remove} />)
+  const click = () => {
+    fireEvent.click(screen.getByLabelText('More actions'))
+    fireEvent.click(screen.getByText('Remove from front page'))
+  }
+  click()
+  expect(send).not.toHaveBeenCalled()
+  click()
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+  expect(send).toHaveBeenCalledWith('/api/mod/front-page', expect.objectContaining({ method: 'POST', body: JSON.stringify({ postId: 'p1' }) }))
 })

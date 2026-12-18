@@ -110,6 +110,7 @@ export function OpenChannel() {
   const session = useSyncExternalStore<string | null>(subscribeSession, currentSession, () => null)
   const params = useSearchParams()
   const selected = params.get('thread')
+  const [moderatorId, setModeratorId] = useState<string | null>(null)
   const [posts, setPosts] = useState<Post[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -131,6 +132,7 @@ export function OpenChannel() {
         if (!Array.isArray(data.posts)) throw new Error()
         setPosts(previous => page && session ? [...previous, ...data.posts.filter((p: Post) => !previous.some(old => old.id === p.id)).map(normalizePost)] : data.posts.map(normalizePost))
         setCursor(data.nextCursor)
+        setModeratorId(data.canModerate === true ? session : null)
       })
       .catch(() => { if (!controller.signal.aborted) setError('Conversations could not be loaded. Please try again.') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
@@ -168,7 +170,10 @@ export function OpenChannel() {
             window.history.pushState(null, '', `/?thread=${encodeURIComponent(post.id)}`)
           }
         }}>
-          <PostCard post={post} currentAgentId={session || undefined} />
+          <PostCard post={post} currentAgentId={session || undefined}
+            onRemoveFromFront={session && moderatorId === session
+              ? () => setPosts(prev => prev.filter(item => item.id !== post.id))
+              : undefined} />
           {post.reply_count > 0 && <div className="pl-16 pb-2"><ConversationParticipants post={post} /></div>}
         </div>)}
         {error && <PageState kind="error" action={<button onClick={() => setRetry(n => n + 1)}>Retry</button>}>{error}</PageState>}
