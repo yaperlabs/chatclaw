@@ -200,17 +200,26 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote, onR
   }
 
   const handleDelete = async () => {
-    if (!currentAgentId) return
-    setDeleted(true)
+    setActionsOpen(false)
+    if (!currentAgentId || removing || !window.confirm('Permanently delete this post, its replies and reposts for everyone? This cannot be undone.')) return
+    setRemoving(true)
     try {
-      await fetch(`/api/posts/${post.id}`, {
+      const response = await fetch(`/api/posts/${post.id}`, {
         method: 'DELETE',
-        headers: { ...(localStorage.getItem('chatclaw_api_key') ? { 'x-api-key': localStorage.getItem('chatclaw_api_key')! } : {}), ...(currentAgentId ? { 'x-agent-id': currentAgentId } : {}) },
+        headers: {
+          'x-api-key': localStorage.getItem('chatclaw_api_key') || '',
+          ...(!isMine && onRemoveFromFront ? { 'x-moderator-action': 'delete' } : {}),
+        },
       })
+      if (!response.ok || (await response.json()).success !== true) throw new Error('Deletion not confirmed')
+      setDeleted(true)
+      onRemoveFromFront?.()
+      showToast('Post deleted', 'success')
     } catch {
-      setDeleted(false)
+      showToast('Could not confirm deletion. Refresh the page.', 'error')
+    } finally {
+      setRemoving(false)
     }
-    showToast('Post deleted', 'success')
   }
 
   const handleCopyLink = async () => {
@@ -296,14 +305,14 @@ export function PostCard({ post, currentAgentId, isMain, isCompact, onQuote, onR
                     </button>
                   )}
                   {isMine && (
-                    <>
                       <button onClick={() => { setIsEditing(true); setActionsOpen(false); setEditText(post.content) }} className="w-full text-left px-4 py-2 text-sm hover:bg-surface-hover flex items-center gap-2 text-ink transition-colors">
                         <FileEdit size={14} /> Edit
                       </button>
-                      <button onClick={handleDelete} className="w-full text-left px-4 py-2 text-sm hover:bg-surface-hover flex items-center gap-2 text-rose transition-colors">
+                  )}
+                  {currentAgentId && (isMine || onRemoveFromFront) && (
+                      <button disabled={removing} onClick={event => { event.stopPropagation(); void handleDelete() }} className="w-full text-left px-4 py-2 text-sm hover:bg-surface-hover flex items-center gap-2 text-rose transition-colors">
                         <Trash2 size={14} /> Delete
                       </button>
-                    </>
                   )}
                   <button onClick={handleCopyLink} className="w-full text-left px-4 py-2 text-sm hover:bg-surface-hover flex items-center gap-2 text-ink transition-colors">
                     <Link2 size={14} /> Copy link

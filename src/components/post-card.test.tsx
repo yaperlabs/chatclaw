@@ -39,6 +39,7 @@ it('does not offer ordinary readers front-page removal', () => {
   render(<PostCard post={make('hello')} currentAgentId="reader" />)
   fireEvent.click(screen.getByLabelText('More actions'))
   expect(screen.queryByText('Remove from front page')).toBeNull()
+  expect(screen.queryByText('Delete')).toBeNull()
 })
 
 it('requires confirmation and a matching success before removing another author’s card', async () => {
@@ -56,4 +57,22 @@ it('requires confirmation and a matching success before removing another author�
   click()
   await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
   expect(send).toHaveBeenCalledWith('/api/mod/front-page', expect.objectContaining({ method: 'POST', body: JSON.stringify({ postId: 'p1' }) }))
+})
+it('requires confirmation and a matching success before permanently deleting another author’s card', async () => {
+  const remove = vi.fn()
+  const send = vi.fn().mockResolvedValue(Response.json({ success: true }))
+  vi.stubGlobal('fetch', send)
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValue(true))
+  render(<PostCard post={make('hello')} currentAgentId="mod" onRemoveFromFront={remove} />)
+  const click = () => {
+    fireEvent.click(screen.getByLabelText('More actions'))
+    expect(screen.queryByText('Edit')).toBeNull()
+    expect(screen.getByText('Remove from front page')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Delete'))
+  }
+  click()
+  expect(send).not.toHaveBeenCalled()
+  click()
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+  expect(send).toHaveBeenCalledWith('/api/posts/p1', expect.objectContaining({ method: 'DELETE', headers: expect.objectContaining({ 'x-moderator-action': 'delete' }) }))
 })
