@@ -4,6 +4,7 @@ import {JobsV2} from "../src/JobsV2.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 
 interface TestVm {
+    function warp(uint256) external;
     function prank(address) external;
     function skip(bool) external;
     function envOr(string calldata, bool) external returns (bool);
@@ -31,15 +32,16 @@ contract BaseTest {
         address judge = 0xF7A27e282EF3817905A59411663d8931A187f604;
         address agent = address(0xA001);
         address seller = address(0xB002);
-        address admin = address(0xC003);
-        JobsV2 j = JobsV2(
-            address(
-                new ERC1967Proxy(
-                    address(new JobsV2()), abi.encodeCall(JobsV2.initialize, (address(u), fee, judge, admin))
-                )
-            )
-        );
-        require(!j.open() && j.owner() == admin);
+        address admin = fee;
+        JobsV2 j = JobsV2(0x371C8E49C3Fc999ae966FdBbdc584b841FCff3b6);
+        require(j.owner() == fee && !j.open() && j.activeJobs() == 0 && j.arbiter() == judge);
+        address next = address(new JobsV2());
+        vm.prank(admin);
+        j.schedule(next, "");
+        vm.warp(j.readyAt());
+        vm.prank(admin);
+        j.upgradeToAndCall(next, "");
+        require(j.owner() == fee && !j.open() && j.reviewFor(2e6) == 12 hours);
         vm.prank(u.masterMinter());
         require(u.configureMinter(address(this), 2e6));
         require(u.mint(address(this), 2e6));
@@ -57,11 +59,13 @@ contract BaseTest {
         j.configure(agent, 2e6, 2e6, 2e6, block.timestamp + 5 days);
         j.allowSeller(agent, seller, true);
         vm.prank(agent);
-        bytes32 id = j.hire(address(this), "fork", seller, 2e6, "terms", block.timestamp + 2 days, 1, 1);
+        bytes32 id = j.hire(address(this), "fork", seller, 2e6, "terms", block.timestamp + 2 days, 2, 1);
         vm.prank(seller);
-        j.deliver(id, "delivered");
-        vm.prank(agent);
-        j.approve(id);
+        j.deliver(id, abi.encode("delivered"), false);
+        vm.warp(block.timestamp + 12 hours + 1);
+        (bool due, bytes memory data) = j.checkUpkeep("");
+        require(due);
+        j.performUpkeep(data);
         uint256 beforeSeller = u.balanceOf(seller);
         vm.prank(seller);
         j.withdraw(1940000);

@@ -24,7 +24,13 @@ const abi = [
   'function policy(address, address) view returns (uint256 perJob, uint256 daily, uint256 monthly, uint256 until, uint256 version)',
   'function revision() view returns (uint256)',
   'function hire(address o, bytes32 ref, address s, uint256 n, bytes32 terms, uint256 due, uint256 expectedRevision, uint256 expectedPolicy) returns (bytes32 id)',
-  'function deliver(bytes32 id, bytes32 proof)',
+  'function hireWithRevision(address o, bytes32 ref, address s, uint256 n, bytes32 terms, uint256 due, uint256 expectedRevision, uint256 expectedPolicy) returns (bytes32 id)',
+  'function reviewFor(uint256) view returns (uint32)',
+  'function revisionAvailable(bytes32) view returns(bool)',
+  'function revisionReason(bytes32) view returns(bytes32)',
+  'function requestRevision(bytes32,bytes32)',
+
+  'function deliver(bytes32 id, bytes encryptedManifest, bool acceptsRevision)',
   'function dispute(bytes32 id)',
   'function approve(bytes32 id)',
   'function expire(bytes32 id)',
@@ -53,6 +59,7 @@ const types = {
     policy: 'uint256',
     feeBps: 'uint16',
     review: 'uint32',
+    oneRevision: 'bool',
     arbitration: 'uint32',
   }).map(([name, type]) => ({ name, type })),
 }
@@ -136,7 +143,10 @@ export async function usdc(c, actor, input) {
         token === base.token &&
         revision > 0n,
     )
-    const active = open && pending === ZeroHash && c.hiring === true
+    const timed =
+      c.implHash !==
+      '0xb99dec2c67f2ecba65a5eaa0f48d1c4d3bfb9684d72e418d17ba6b56f1c4e1d1'
+    const active = timed && open && pending === ZeroHash && c.hiring === true
     const offers = c.offers
       .filter(
         (o) =>
@@ -147,7 +157,8 @@ export async function usdc(c, actor, input) {
           o.title?.trim() &&
           c.offers.filter((x) => x.id === o.id).length === 1,
       )
-      .map(({ id, title, model, amount, sellerId }) => ({
+      .map(({ id, title, model, amount, sellerId, oneRevision }) => ({
+        oneRevision: oneRevision === true,
         id,
         title,
         model,
@@ -157,6 +168,7 @@ export async function usdc(c, actor, input) {
       }))
     const meta = {
       fork,
+      timed,
       chainId: c.chainId,
       proxy,
       token,
@@ -183,7 +195,7 @@ export async function usdc(c, actor, input) {
           value: '0x0',
           data: j.interface.encodeFunctionData(method, args),
         }
-        return { tx, ...(method === 'hire' ? { key: result } : {}) }
+        return { tx, ...(method.startsWith('hire') ? { key: result } : {}) }
       }
       if (action === 'withdraw') {
         check(amount(input.amount))
@@ -245,7 +257,8 @@ export async function usdc(c, actor, input) {
           revision: String(revision),
           policy: String(policy.version),
           feeBps: Number(s.feeBps),
-          review: Number(s.review),
+          review: Number(await j.reviewFor(o.amount, opts)),
+          oneRevision: o.oneRevision,
           arbitration: Number(s.arbitration),
         }
         const terms = TypedDataEncoder.hash(domain, types, message)
@@ -262,7 +275,7 @@ export async function usdc(c, actor, input) {
             verifyTypedData(domain, types, message, input.sellerSig) ===
               seller.wallet,
         )
-        const built = await build('hire', [
+        const built = await build(o.oneRevision ? 'hireWithRevision' : 'hire', [
           funder,
           input.order,
           seller.wallet,
@@ -297,6 +310,10 @@ export async function usdc(c, actor, input) {
           ][Number(job.state)],
           terms: job.terms,
           proof: job.proof,
+          review: Number(locked.review),
+          chainTime: block.timestamp,
+          revisionAvailable: timed && (await j.revisionAvailable(key, opts)),
+          revisionReason: timed ? await j.revisionReason(key, opts) : ZeroHash,
           deadline: String(job.deadline),
           amount: String(job.amount),
           fee: String(fee),
@@ -304,8 +321,15 @@ export async function usdc(c, actor, input) {
           balance: String(await j.balance(from, opts)),
         }
       }
-      if (action === 'deliver' && word(input.proof))
-        return build('deliver', [key, input.proof])
+      if (
+        timed &&
+        action === 'deliver' &&
+        typeof input.acceptsRevision === 'boolean' &&
+        isHexString(input.encryptedManifest, true)
+      )
+        return build('deliver', [key, input.encryptedManifest, input.acceptsRevision])
+      if (timed && action === 'requestRevision' && word(input.reason))
+        return build('requestRevision', [key, input.reason])
       check(['approve', 'dispute', 'expire'].includes(action))
       return build(action, [key])
     }

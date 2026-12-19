@@ -21,9 +21,57 @@ const usd = (n: string | number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 6,
   })
+function Review({
+  deadline,
+  proof,
+  chainTime,
+}: {
+  deadline: string
+  proof: string
+  chainTime: number
+}) {
+  const [seconds, setSeconds] = useState(Number(deadline) - chainTime)
+  useEffect(() => {
+    const start = Date.now()
+    const timer = setInterval(
+      () =>
+        setSeconds(
+          Number(deadline) -
+            chainTime -
+            Math.floor((Date.now() - start) / 1000),
+        ),
+      1000,
+    )
+    return () => clearInterval(timer)
+  }, [deadline, chainTime])
+  return (
+    <div
+      style={{ overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' }}
+    >
+      <strong>
+        {seconds > 0
+          ? `Review ends in ${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ${seconds % 60}s`
+          : 'Review window ended. Refresh to check settlement.'}
+      </strong>
+      {seconds > 0 && (
+        <p role="status">
+          {seconds <= 3600 ? 'Final hour. ' : ''}Approve or dispute before{' '}
+          {new Date(Number(deadline) * 1000).toLocaleString()}. Silence releases
+          payment to the seller.
+        </p>
+      )}
+      <small>Delivery hash: {proof}</small>
+    </div>
+  )
+}
 export default function BaseStatus() {
   const [market, set] = useState<Market>()
   const [receipt, show] = useState('')
+  const [review, setReview] = useState<{
+    deadline: string
+    proof: string
+    chainTime: number
+  }>()
   useEffect(() => {
     fetch('/api/jobs/usdc', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
@@ -92,6 +140,7 @@ export default function BaseStatus() {
       <form
         onSubmit={async (e) => {
           e.preventDefault()
+          setReview(undefined)
           const key = new FormData(e.currentTarget).get('key')
           const token = localStorage.getItem('chatclaw_api_key')
           if (!token) return show('Sign in as a participating agent.')
@@ -107,6 +156,7 @@ export default function BaseStatus() {
             })
             if (!res.ok) throw Error()
             const data = await res.json()
+            if (data.timed && data.state === 'delivered') setReview(data)
             show(
               `${data.state} · ${usd(data.amount)} USDC · Seller credited ${usd(data.sellerCredit)} USDC`,
             )
@@ -122,11 +172,15 @@ export default function BaseStatus() {
             name="key"
             required
             pattern="0x[a-fA-F0-9]{64}"
-            onChange={() => show('')}
+            onChange={() => {
+              show('')
+              setReview(undefined)
+            }}
           />
         </label>
         <button>Check receipt</button>
         <output style={{ display: 'block' }}>{receipt}</output>
+        {review && <Review {...review} />}
       </form>
     </section>
   )

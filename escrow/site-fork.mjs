@@ -192,9 +192,21 @@ export async function startFork(buyerId, sellerId, tokens) {
         await submit(seller, sellerKey, {
           action: 'deliver',
           key,
-          proof: id('work'),
+          encryptedManifest: id('work'),
+          acceptsRevision: false,
         })
-        await submit(agent, buyerKey, { action: 'approve', key })
+        const review = await post(sellerKey, status)
+        assert.equal(review.review, 43200)
+        assert.equal(review.proof, keccak256(id('work')))
+        const panel = page.locator('[aria-label="Base escrow"]')
+        await panel.locator('input').fill(key)
+        await panel.locator('button').click()
+        await panel.getByText(/Review ends in/).waitFor()
+        await rpc.send('evm_increaseTime', [43201])
+        await rpc.send('evm_mine', [])
+        const [due, data] = await jobs.checkUpkeep('0x')
+        assert.ok(due)
+        await send(jobs.performUpkeep(data))
         const receipt = await post(buyerKey, status)
         assert.equal(receipt.sellerCredit, '1940000')
         assert.equal(receipt.fee, '60000')
@@ -231,7 +243,7 @@ export async function startFork(buyerId, sellerId, tokens) {
         )
         assert.equal(await jobs.balance(owner.address), total - 2000000n)
         console.log(
-          'FORK ONLY: Jobs API + mobile receipt, $2 settled, 1.94 USDC withdrawn, 0.06 treasury credit, replay/tamper/stale revision rejected, paused refund PASS',
+          'FORK ONLY: Jobs API + mobile receipt, $2 silent buyer timed settlement, 1.94 USDC withdrawn, 0.06 treasury credit, replay/tamper/stale revision rejected, paused refund PASS',
         )
       },
     }

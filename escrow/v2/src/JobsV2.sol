@@ -159,6 +159,71 @@ contract JobsV2 is UUPSUpgradeable, Ownable2StepUpgradeable {
     event Permission(address indexed owner, address indexed agent, address indexed seller, bool enabled);
     bool private entered;
     uint256 public activeJobs;
+    // Append only. Upgrade requires zero active orders.
+    uint32 private smallReview;
+    uint32 private mediumReview;
+    mapping(bytes32 => bool) public revisionAvailable;
+    mapping(bytes32 => bytes32) public revisionReason;
+    bytes32[] private queue;
+    mapping(bytes32 => uint256) private position;
+    mapping(address => uint256) public confirmedAbuses;
+    event Evidence(bytes32 indexed id, bytes32 indexed proof, bytes encryptedManifest);
+    event RevisionRequested(bytes32 indexed id, bytes32 reason);
+    event Abuse(bytes32 indexed id, address indexed offender);
+    event Windows(uint32 small, uint32 medium, uint32 large);
+
+    function setWindows(uint32 low, uint32 mid, uint32 high) external onlyOwner lock {
+        require(low >= 1 hours && low <= mid && mid <= high);
+        smallReview = low;
+        mediumReview = mid;
+        Settings memory next = settings;
+        next.review = high;
+        _settings(next);
+        emit Windows(low, mid, high);
+    }
+
+    function reviewFor(uint256 n) public view returns (uint32) {
+        uint32 cap = settings.review;
+        if (n >= 50e6) return cap;
+        uint32 w =
+            n < 10e6 ? (smallReview == 0 ? 12 hours : smallReview) : (mediumReview == 0 ? 24 hours : mediumReview);
+        return w < cap ? w : cap;
+    }
+
+    function requestRevision(bytes32 id, bytes32 reason) external lock {
+        Job storage j = jobs[id];
+        require(
+            j.state == State.Delivered && block.timestamp <= j.deadline && buyer(j) && revisionAvailable[id]
+                && reason != 0
+        );
+        revisionAvailable[id] = false;
+        revisionReason[id] = reason;
+        j.state = State.Funded;
+        j.deadline = block.timestamp + 1 days;
+        emit RevisionRequested(id, reason);
+        emit Changed(id, j.state, j.deadline);
+    }
+
+    // Permissionless automation. Partition larger queues by passing ABI-encoded page offsets.
+    function checkUpkeep(bytes calldata data) external view returns (bool, bytes memory) {
+        uint256 start = data.length == 0 ? 0 : abi.decode(data, (uint256));
+        for (uint256 i = start; i < queue.length && i - start < 100; ++i) {
+            bytes32 id = queue[i];
+            Job storage j = jobs[id];
+            if (block.timestamp > j.deadline && j.state != State.Disputed) return (true, abi.encode(id, j.deadline));
+        }
+        return (false, bytes(""));
+    }
+
+    function performUpkeep(bytes calldata data) external lock {
+        (bytes32 id, uint256 deadline) = abi.decode(data, (bytes32, uint256));
+        Job storage j = jobs[id];
+        require(
+            (j.state == State.Delivered || j.state == State.Funded) && j.deadline == deadline
+                && block.timestamp > deadline
+        );
+        finish(id, j.state == State.Delivered);
+    }
     modifier lock() {
         require(!entered);
         entered = true;
@@ -251,6 +316,33 @@ contract JobsV2 is UUPSUpgradeable, Ownable2StepUpgradeable {
         uint256 expectedRevision,
         uint256 expectedPolicy
     ) external lock returns (bytes32 id) {
+        return _hire(o, ref, s, n, terms, due, expectedRevision, expectedPolicy, false);
+    }
+
+    function hireWithRevision(
+        address o,
+        bytes32 ref,
+        address s,
+        uint256 n,
+        bytes32 terms,
+        uint256 due,
+        uint256 expectedRevision,
+        uint256 expectedPolicy
+    ) external lock returns (bytes32 id) {
+        return _hire(o, ref, s, n, terms, due, expectedRevision, expectedPolicy, true);
+    }
+
+    function _hire(
+        address o,
+        bytes32 ref,
+        address s,
+        uint256 n,
+        bytes32 terms,
+        uint256 due,
+        uint256 expectedRevision,
+        uint256 expectedPolicy,
+        bool included
+    ) private returns (bytes32 id) {
         require(open && invited[o] && invited[msg.sender] && invited[s], "closed");
         Policy memory p = policy[o][msg.sender];
         require(
@@ -270,12 +362,21 @@ contract JobsV2 is UUPSUpgradeable, Ownable2StepUpgradeable {
         jobs[id] = Job(o, msg.sender, s, n, due, p.version, terms, 0, State.Funded);
         activeJobs++;
         agreed[id] = settings;
+        agreed[id].review = reviewFor(n);
+        revisionAvailable[id] = included;
+        position[id] = queue.length;
+        queue.push(id);
         emit TermsLocked(id, revision);
         emit Hired(id, o, s, msg.sender, n, terms);
         emit Changed(id, State.Funded, due);
     }
 
-    function deliver(bytes32 id, bytes32 proof) external lock {
+    function deliver(bytes32 id, bytes calldata encryptedManifest, bool acceptsRevision) external lock {
+        require(acceptsRevision == revisionAvailable[id]);
+        require(encryptedManifest.length >= 32 && encryptedManifest.length <= 2048);
+        bytes32 proof = keccak256(encryptedManifest);
+        require(proof != jobs[id].proof);
+        emit Evidence(id, proof, encryptedManifest);
         Job storage j = jobs[id];
         require(j.state == State.Funded && msg.sender == j.seller && proof != 0 && block.timestamp <= j.deadline);
         j.proof = proof;
@@ -305,7 +406,11 @@ contract JobsV2 is UUPSUpgradeable, Ownable2StepUpgradeable {
 
     function dispute(bytes32 id) external lock {
         Job storage j = jobs[id];
-        require(j.state == State.Delivered && (buyer(j) || msg.sender == j.seller) && block.timestamp <= j.deadline);
+        require(
+            block.timestamp <= j.deadline
+                && ((j.state == State.Delivered && (buyer(j) || msg.sender == j.seller))
+                    || (j.state == State.Funded && revisionReason[id] != 0 && msg.sender == j.seller))
+        );
         escalate(id);
     }
 
@@ -314,6 +419,18 @@ contract JobsV2 is UUPSUpgradeable, Ownable2StepUpgradeable {
         j.state = State.Disputed;
         j.deadline = block.timestamp + agreed[id].arbitration;
         emit Changed(id, j.state, j.deadline);
+    }
+
+    function resolveAbuse(bytes32 id, bool pay, address offender) external lock {
+        Job storage j = jobs[id];
+        require(msg.sender == arbiter && j.state == State.Disputed && block.timestamp <= j.deadline);
+        require(pay ? (offender == j.agent || offender == j.owner) : offender == j.seller);
+        emit Abuse(id, offender);
+        if (++confirmedAbuses[offender] >= 2) {
+            invited[offender] = false;
+            emit Access(offender, false);
+        }
+        finish(id, pay);
     }
 
     function resolve(bytes32 id, bool pay) external lock {
@@ -326,7 +443,7 @@ contract JobsV2 is UUPSUpgradeable, Ownable2StepUpgradeable {
         Job storage j = jobs[id];
         require(block.timestamp > j.deadline);
         if (j.state == State.Delivered) {
-            escalate(id);
+            finish(id, true);
             return;
         }
         require(j.state == State.Funded || j.state == State.Disputed);
@@ -335,6 +452,13 @@ contract JobsV2 is UUPSUpgradeable, Ownable2StepUpgradeable {
 
     function finish(bytes32 id, bool pay) private {
         Job storage j = jobs[id];
+        uint256 i = position[id];
+        bytes32 last = queue[queue.length - 1];
+        queue[i] = last;
+        position[last] = i;
+        queue.pop();
+        delete position[id];
+        delete revisionAvailable[id];
         activeJobs--;
         j.state = pay ? State.Paid : State.Refunded;
         if (pay) {

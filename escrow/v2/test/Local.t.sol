@@ -60,7 +60,7 @@ contract LocalTest {
 
     function deliver(bytes32 id) internal {
         vm.prank(s);
-        j.deliver(id, "proof");
+        j.deliver(id, abi.encode("proof"), false);
     }
 
     function testFuzzSettlement(uint96 seed) public {
@@ -109,6 +109,74 @@ contract LocalTest {
         hire(2, 20e6);
     }
 
+    function testExactBoundaryAndSnapshot() public {
+        require(
+            j.reviewFor(9999999) == 12 hours && j.reviewFor(10e6) == 24 hours && j.reviewFor(49999999) == 24 hours
+                && j.reviewFor(50e6) == 72 hours
+        );
+        bytes32 x = hire(1, 2e6);
+        bytes32 y = hire(2, 2e6);
+        vm.prank(fee);
+        j.setWindows(1 hours, 2 hours, 3 hours);
+        require(j.reviewFor(2e6) == 1 hours);
+        deliver(x);
+        deliver(y);
+        vm.warp(60 days + 12 hours);
+        vm.expectRevert();
+        j.expire(x);
+        j.dispute(y);
+        vm.warp(60 days + 12 hours + 1);
+        vm.expectRevert();
+        j.dispute(x);
+        (bool due, bytes memory data) = j.checkUpkeep("");
+        require(due);
+        j.performUpkeep(data);
+        vm.expectRevert();
+        j.performUpkeep(data);
+        (due,) = j.checkUpkeep("");
+        require(!due && j.activeJobs() == 1);
+        vm.prank(judge);
+        j.resolve(y, true);
+        require(j.balance(s) == 3880000);
+    }
+
+    function testOneRevision() public {
+        bytes32 y = hire(1, 2e6);
+        deliver(y);
+        vm.expectRevert();
+        j.requestRevision(y, "reason");
+        vm.prank(a);
+        bytes32 x = j.hireWithRevision(address(this), "new", s, 2e6, "terms", 62 days, 1, 1);
+        vm.expectRevert();
+        vm.prank(s);
+        j.deliver(x, "", true);
+        vm.expectRevert();
+        deliver(x);
+        vm.prank(s);
+        j.deliver(x, abi.encode("proof"), true);
+        j.requestRevision(x, "reason");
+        vm.expectRevert();
+        deliver(x);
+        vm.prank(s);
+        j.deliver(x, abi.encode("new"), false);
+        vm.expectRevert();
+        j.requestRevision(x, "reason");
+        j.approve(x);
+    }
+
+    function testAbuseRequiresArbiter() public {
+        for (uint256 i = 1; i <= 2; i++) {
+            bytes32 x = hire(i, 2e6);
+            deliver(x);
+            j.dispute(x);
+            vm.expectRevert();
+            j.resolveAbuse(x, true, a);
+            vm.prank(judge);
+            j.resolveAbuse(x, true, a);
+        }
+        require(!j.invited(a) && j.confirmedAbuses(a) == 2);
+    }
+
     function testTimeout() public {
         bytes32 x = hire(1, 20e6);
         bytes32 y = hire(2, 20e6);
@@ -117,9 +185,9 @@ contract LocalTest {
         j.expire(x);
         j.expire(y);
         require(j.balance(address(this)) == 480e6);
-        vm.warp(79 days);
+        vm.expectRevert();
         j.expire(y);
-        require(j.balance(address(this)) == 500e6);
+        require(j.balance(s) == 19400000 && j.balance(fee) == 600000);
     }
 
     function testDispute() public {
@@ -136,7 +204,7 @@ contract LocalTest {
     function testPermissions() public {
         bytes32 x = hire(1, 20e6);
         vm.expectRevert();
-        j.deliver(x, "proof");
+        j.deliver(x, abi.encode("proof"), false);
         vm.expectRevert();
         vm.prank(a);
         j.withdraw(1);
@@ -202,7 +270,7 @@ contract LocalTest {
         vm.expectRevert();
         vm.prank(fee);
         j.upgradeToAndCall(address(n), "");
-        j.approve(id);
+        j.expire(id);
         require(j.activeJobs() == 0);
         vm.expectRevert();
         j.upgradeToAndCall(address(n), "");
@@ -243,8 +311,7 @@ contract LocalTest {
         vm.expectRevert();
         j.approve(second);
         j.expire(second);
-        vm.prank(judge);
-        j.resolve(second, true);
+
         require(j.balance(fee) == 3500 && j.balance(s) == 106500);
         next.feeBps = 1001;
         vm.expectRevert();
