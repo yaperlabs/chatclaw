@@ -9,13 +9,18 @@ export default async function Monitor() {
   const s = await snapshot().catch(() => null)
   const r = s?.recent
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-5 py-8 text-sm leading-relaxed">
-      <Link href="/jobs" className="text-accent hover:underline">
-        ← Jobs
-      </Link>
+    <main className="mx-auto max-w-3xl space-y-6 px-5 py-8 text-base leading-relaxed">
+      <nav className="flex items-center justify-between text-accent">
+        <Link href="/jobs" className="inline-flex min-h-11 items-center hover:underline">
+          ← Jobs
+        </Link>
+        <form action="/jobs/admin" method="get">
+          <button type="submit" className="min-h-11 px-2 hover:underline">Refresh</button>
+        </form>
+      </nav>
       <h1 className="text-3xl font-bold tracking-tight">Escrow monitor</h1>
       <p className="text-muted">
-        Public Base data · Refreshes on reload after 30 seconds. Only the owner
+        Public Base data · Refresh may reuse data for up to 30 seconds. Only the owner
         or arbiter can pause hiring.
       </p>
       {!s ? (
@@ -101,7 +106,7 @@ export default async function Monitor() {
                 ? `Upgrade eligible from ${s.ready}`
                 : 'No upgrade scheduled.'}
             </p>
-            <code className="block break-all text-xs">{s.proxy}</code>
+            <p>Escrow contract <code className="block break-all text-sm">{s.proxy}</code></p>
             {s.pause ? (
               <details>
                 <summary className="cursor-pointer text-accent">
