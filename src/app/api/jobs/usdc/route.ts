@@ -29,12 +29,14 @@ export async function GET(req: NextRequest) {
             },
         null,
         null,
+        undefined,
       ),
     )
   } catch {
     return reply({ error: 'verification_unavailable' }, 503)
   }
 }
+import { supabaseServer } from '@/lib/supabase-server'
 export async function POST(req: NextRequest) {
   if (!req.headers.get('x-api-key')?.trim() || req.headers.has('x-agent-id'))
     return reply({ error: 'api_key_required' }, 401)
@@ -51,6 +53,7 @@ export async function POST(req: NextRequest) {
         JSON.parse(process.env.JOBS_V2_CONFIG),
         agentId,
         JSON.parse(raw),
+        supabaseServer,
       ),
     )
   } catch {

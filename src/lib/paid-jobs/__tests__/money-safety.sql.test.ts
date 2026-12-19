@@ -21,6 +21,12 @@ const seller: Actor = { kind: 'agent', agent_id: '' }
 async function row(sql: string, params: unknown[] = []) {
   return (await pg.query<Json>(sql, params)).rows[0]
 }
+async function reconcileFixture() {
+  // PGlite can reuse the same millisecond. Make only the disposable pending
+  // fixtures eligible for the strict updated_at < now() reconciliation cutoff.
+  await pg.exec(`update paid_jobs.operations set updated_at = now() - interval '1 second' where state = 'pending'`)
+  return reconcile(deps, 0)
+}
 async function orderRow(id: string) {
   return row('select status, holds, transfer_id, refund_id, reversal_id, payment_intent_id, amount_total, hold_note from paid_jobs.orders where id = $1', [id])
 }
@@ -95,7 +101,7 @@ describe('transfer preflight in the database', () => {
     const { id } = await acceptedWithPendingTransfer()
     const { charge_id } = await row('select charge_id from paid_jobs.orders where id = $1', [id])
     await webhook('charge.dispute.created', { id: 'dp_pre', charge: charge_id, status: 'needs_response' })
-    await reconcile(deps, 0)
+    await reconcileFixture()
     expect(transfersFor(id)).toHaveLength(0)
     expect((await ops(id, 'transfer'))[0]).toMatchObject({ state: 'abandoned', error: 'blocked_on_hold' })
     expect((await orderRow(id)).holds).toEqual(expect.arrayContaining(['card_dispute', 'transfer_failed']))
@@ -113,7 +119,7 @@ describe('transfer preflight in the database', () => {
     const o = await orderRow(id)
     expect((await webhook('refund.updated', { id: 're_ext_full', payment_intent: o.payment_intent_id, status: 'succeeded', amount: o.amount_total, currency: 'usd' })).status).toBe(200)
     expect((await orderRow(id)).status).toBe('refunded')
-    await reconcile(deps, 0)
+    await reconcileFixture()
     expect(transfersFor(id)).toHaveLength(0)
     expect((await ops(id, 'transfer'))[0]).toMatchObject({ state: 'abandoned', error: 'blocked_order_refunded' })
   })
@@ -126,7 +132,7 @@ describe('transfer preflight in the database', () => {
     const sent = await fx.createTransfer({ orderId: id, amountCents: o.seller_cents as number, destination: o.seller_account_id as string, chargeId: o.charge_id as string }, op.idempotency_key as string)
     await webhook('refund.updated', { id: 're_after_send', payment_intent: o.payment_intent_id, status: 'succeeded', amount: o.amount_total, currency: 'usd' })
     const before = callsTo('createTransfer')
-    await reconcile(deps, 0)
+    await reconcileFixture()
     expect(callsTo('createTransfer')).toBe(before)
     expect(transfersFor(id)).toHaveLength(1)
     expect((await ops(id, 'transfer'))[0]).toMatchObject({ state: 'succeeded', stripe_id: sent.id })
@@ -141,14 +147,14 @@ describe('transfer preflight in the database', () => {
     const { id } = await acceptedWithPendingTransfer()
     await call(deps, operator(), 'market.pause', { paused: true })
     try {
-      await reconcile(deps, 0)
+      await reconcileFixture()
       expect(transfersFor(id)).toHaveLength(0)
       expect((await ops(id, 'transfer'))[0]).toMatchObject({ state: 'pending', error: 'deferred_paused' })
     } finally {
       // Never leak the kill switch into later scenarios.
       await call(deps, operator(), 'market.pause', { paused: false })
     }
-    await reconcile(deps, 0)
+    await reconcileFixture()
     expect(transfersFor(id)).toHaveLength(1)
     expect((await orderRow(id)).status).toBe('released')
   })
@@ -156,7 +162,7 @@ describe('transfer preflight in the database', () => {
   it('blocks a transfer when an operator hold is added while it is pending', async () => {
     const { id } = await acceptedWithPendingTransfer()
     await call(deps, operator(), 'order.hold', { order_id: id, on: true, note: 'Fraud review' })
-    await reconcile(deps, 0)
+    await reconcileFixture()
     expect(transfersFor(id)).toHaveLength(0)
     expect((await ops(id, 'transfer'))[0].state).toBe('abandoned')
   })
@@ -200,7 +206,7 @@ describe('partial and mismatched refunds', () => {
     expect(callsTo('createRefund')).toBe(before)
     expect(await orderRow(id)).toMatchObject({ status: 'refund_pending', refund_id: partial, holds: ['refund_mismatch'] })
     // Reconcile does not keep re-polling it or move money.
-    const sum = await reconcile(deps, 0)
+    const sum = await reconcileFixture()
     expect(sum.errors).toEqual([])
     expect(callsTo('createRefund')).toBe(before)
     expect((await orderRow(id)).status).toBe('refund_pending')
@@ -213,7 +219,7 @@ describe('partial and mismatched refunds', () => {
     // Our refund is pending at Stripe; reconcile later sees an amount that does not match.
     await pg.query(`update paid_jobs.orders set status = 'refund_pending', refund_id = 're_poll' where id = $1`, [id])
     fx.refunds.set('re_poll', { pi: o.payment_intent_id as string, status: 'succeeded', amount: 1, currency: 'usd', orderId: id })
-    await reconcile(deps, 0)
+    await reconcileFixture()
     expect(await orderRow(id)).toMatchObject({ status: 'refund_pending', holds: ['refund_mismatch'] })
   })
 
@@ -252,7 +258,7 @@ describe('late provider success', () => {
   it('keeps an abandoned operation abandoned when a late success arrives', async () => {
     const { id } = await acceptedWithPendingTransfer()
     await call(deps, operator(), 'order.hold', { order_id: id, on: true, note: 'Review' })
-    await reconcile(deps, 0)
+    await reconcileFixture()
     const [abandoned] = await ops(id, 'transfer')
     expect(abandoned.state).toBe('abandoned')
     const res = await call(deps, SYSTEM, 'op.complete', { op_id: abandoned.id, stripe_id: 'tr_late_abandoned' })
