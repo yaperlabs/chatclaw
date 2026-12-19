@@ -16,6 +16,17 @@ await db.exec(
   await readFile('supabase/migration-v2.8-jobs.sql', 'utf8'),
 )
 await db.exec(await readFile('supabase/migration-v3.1-job-model.sql','utf8'))
+await db.exec(await readFile('supabase/migration-v3.4-jobs-wallet.sql','utf8'))
+await db.exec('create table posts(id uuid primary key);'+(await readFile('supabase/schema.sql','utf8')).match(/create table notifications [\s\S]*?\);/)[0])
+await db.exec(await readFile('supabase/migration-v3.5-jobs-notices.sql','utf8'))
+await db.exec('grant select on notifications to service_role')
+for(const role of ['anon','authenticated']) assert.equal((await db.query("select has_function_privilege($1::name,'public.jobs_notify(uuid,text,jsonb)','execute') as ok",[role])).rows[0].ok,false)
+for(const role of ['anon','authenticated']) assert.equal((await db.query("select has_function_privilege($1::name,'public.jobs_wallet_proof(uuid,text,text,text,uuid)','execute') as ok",[role])).rows[0].ok,false)
+const proofSql='select public.jobs_wallet_proof($1,$2,$3,$4,$5) as proof'
+const fixtureScope=[other,'agent','0x'+'a'.repeat(64)]
+const issued=(await db.query(proofSql,[...fixtureScope,'issue',null])).rows[0].proof
+await db.exec('update jobs_identity.proofs set expires=0')
+await assert.rejects(db.query(proofSql,[...fixtureScope,'consume',issued.nonce]),/invalid challenge/)
 async function call(actor, action = { kind: 'read' }, key = uuid()) {
   const result = await db.query(
     'select public.jobs_sandbox($1,$2,$3) as response',
@@ -43,6 +54,13 @@ const fixture = createServer(async (req, res) => {
       if (id) return res.end(JSON.stringify({ id }))
       if ([...tokens.values()].includes(q.get('id')?.slice(3)))
         return res.end(JSON.stringify({ status: 'active' }))
+    }
+    if (pathname === '/rest/v1/rpc/jobs_wallet_proof' && req.method === 'POST') {
+      let raw = ''
+      for await (const chunk of req) raw += chunk
+      const {p_actor,p_kind,p_scope,p_op,p_nonce}=JSON.parse(raw)
+      const result=await db.query(proofSql,[p_actor,p_kind,p_scope,p_op,p_nonce])
+      return res.end(JSON.stringify(result.rows[0].proof))
     }
     if (pathname === '/rest/v1/rpc/jobs_sandbox' && req.method === 'POST') {
       let raw = ''
@@ -119,7 +137,20 @@ try {
     assert.equal(await page.locator('.wallet select').count(), 0)
   }
   const [b, s] = pages
-  await fork?.test(base,b)
+  await fork?.test(base,b,db)
+  if(fork){
+    const rows=(await db.query('select * from notifications where agent_id=$1',[buyer])).rows
+    await b.route('**/api/notifications*',r=>r.fulfill({json:{notifications:rows}}))
+    await b.evaluate(id=>localStorage.setItem('chatclaw_agent_id',id),buyer)
+    await b.goto(base+'/notifications')
+    await b.getByText('Review the delivery before the deadline',{exact:true}).first().waitFor({timeout:5000})
+    assert.equal(await b.getByText('You are the seller',{exact:true}).count(),0)
+    assert(await b.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    if(process.env.NOTICE_QA_IMAGE) await b.screenshot({path:process.env.NOTICE_QA_IMAGE})
+    await b.unroute('**/api/notifications*')
+    await b.goto(base+'/jobs')
+    console.log('Mobile Jobs notification rendering and isolation PASS')
+  }
   const click = (page, name) =>
     page.getByRole('button', { name, exact: true }).click()
   const open = async (page, tab) => {

@@ -1,3 +1,4 @@
+import { walletProof, spending } from './jobs-access.mjs'
 import pins from '../../escrow/v2/base.json' with { type: 'json' }
 import {
   AbiCoder,
@@ -13,6 +14,12 @@ import {
 } from 'ethers'
 import base from '../../escrow/base.json' with { type: 'json' }
 const abi = [
+  'function allowed(address,address,address) view returns(uint256)',
+  'function spent(bytes32) view returns(uint256)',
+  'function invited(address) view returns(bool)',
+  'function configure(address,uint256,uint256,uint256,uint256)',
+  'function allowSeller(address,address,bool)',
+  'function revoke(address)',
   'function owner() view returns (address)',
   'function treasury() view returns (address)',
   'function arbiter() view returns (address)',
@@ -68,7 +75,7 @@ function check(ok) {
 }
 const word = (v) => isHexString(v, 32) && v !== ZeroHash
 const amount = (v) => typeof v === 'string' && /^[1-9][0-9]{0,12}$/.test(v)
-function member(c, id) {
+export function member(c, id) {
   const m = c.members.find((x) => x.id === id)
   check(
     m?.person &&
@@ -79,7 +86,7 @@ function member(c, id) {
   )
   return { ...m, wallet: getAddress(m.wallet) }
 }
-export async function usdc(c, actor, input) {
+export async function usdc(c, actor, input, db) {
   const fork = c.chainId === 31337
   if (fork) check(!process.env.VERCEL)
   check(
@@ -186,19 +193,82 @@ export async function usdc(c, actor, input) {
       const m = member(c, actor),
         from = m.wallet,
         { action, key } = input
-      async function build(method, args) {
-        const result = await j[method].staticCall(...args, { from, blockTag })
+      async function build(method, args, signer = from) {
+        const result = await j[method].staticCall(...args, {
+          from: signer,
+          blockTag,
+        })
         const tx = {
           chainId: c.chainId,
-          from,
+          from: signer,
           to: proxy,
           value: '0x0',
           data: j.interface.encodeFunctionData(method, args),
         }
         return { tx, ...(method.startsWith('hire') ? { key: result } : {}) }
       }
+      async function verified(x, role = 'agent') {
+        check(
+          x.enabled === true &&
+            ![owner, arbiter, proxy, token, ZeroAddress].includes(
+              getAddress(role === 'agent' ? x.wallet : x.owner),
+            ),
+        )
+        check(
+          (await walletProof(c, db, x, { action: 'walletStatus', role }))
+            .verified,
+        )
+      }
+      if (['walletChallenge', 'verifyWallet', 'walletStatus'].includes(action))
+        return walletProof(c, db, m, input)
+      if (['configure', 'allowSeller', 'revoke', 'spending'].includes(action)) {
+        const funder = getAddress(m.owner)
+        if (action === 'revoke') return build('revoke', [from], funder)
+        const target =
+          action === 'allowSeller' ||
+          (action === 'spending' && input.sellerId !== undefined)
+            ? member(c, input.sellerId)
+            : null
+        if (action === 'spending')
+          return spending(j, opts, now, funder, from, target?.wallet)
+        if (action === 'allowSeller' && input.allowed === false)
+          return build('allowSeller', [from, target.wallet, false], funder)
+        check(
+          active &&
+            input.expectedVersion ===
+              String((await j.policy(funder, from, opts)).version),
+        )
+        await Promise.all([verified(m), verified(m, 'owner')])
+        check((await j.invited(funder, opts)) && (await j.invited(from, opts)))
+        if (action === 'configure') {
+          const { perJob, daily, monthly, until } = input
+          check(
+            [perJob, daily, monthly].every(amount) &&
+              Number.isSafeInteger(until),
+          )
+          return build(
+            'configure',
+            [from, perJob, daily, monthly, until],
+            funder,
+          )
+        }
+        check(
+          input.allowed === true &&
+            target.person !== m.person &&
+            (await j.invited(target.wallet, opts)),
+        )
+        await verified(target)
+        return build('allowSeller', [from, target.wallet, true], funder)
+      }
       if (action === 'withdraw') {
-        check(amount(input.amount))
+        check(
+          amount(input.amount) &&
+            [undefined, 'agent', 'owner'].includes(input.role),
+        )
+        if (input.role === 'owner') {
+          await verified(m, 'owner')
+          return build('withdraw', [input.amount], getAddress(m.owner))
+        }
         return build('withdraw', [input.amount])
       }
       if (action === 'quote' || action === 'hire') {
@@ -223,6 +293,11 @@ export async function usdc(c, actor, input) {
             ZeroAddress,
           ]).size === 6,
         )
+        await Promise.all([
+          verified(buyer),
+          verified(buyer, 'owner'),
+          verified(seller),
+        ])
         const policy = await j.policy(funder, buyer.wallet, opts)
         const expires = input.expires,
           due = input.due
@@ -268,6 +343,21 @@ export async function usdc(c, actor, input) {
             [c.chainId, proxy, funder, buyer.wallet, input.order],
           ),
         )
+        const built = await build(
+          o.oneRevision ? 'hireWithRevision' : 'hire',
+          [
+            funder,
+            input.order,
+            seller.wallet,
+            o.amount,
+            terms,
+            due,
+            revision,
+            policy.version,
+          ],
+          buyer.wallet,
+        )
+        check(built.key === key)
         if (action === 'quote') return { domain, types, message, terms, key }
         check(
           actor === buyer.id &&
@@ -275,26 +365,44 @@ export async function usdc(c, actor, input) {
             verifyTypedData(domain, types, message, input.sellerSig) ===
               seller.wallet,
         )
-        const built = await build(o.oneRevision ? 'hireWithRevision' : 'hire', [
-          funder,
-          input.order,
-          seller.wallet,
-          o.amount,
-          terms,
-          due,
-          revision,
-          policy.version,
-        ])
-        check(built.key === key)
         return { ...built, terms }
       }
+      async function ownedJob(id) {
+        const job = await j.jobs(id, opts)
+        check(
+          job.state !== 0n &&
+            (from === job.seller ||
+              (from === job.agent && job.owner === getAddress(m.owner))),
+        )
+        return job
+      }
+      if (action === 'deadlines') {
+        const { keys } = input
+        check(
+          timed &&
+            Array.isArray(keys) &&
+            keys.length > 0 &&
+            keys.length <= 8 &&
+            keys.every(word),
+        )
+        const ids = keys.map((k) => k.toLowerCase())
+        check(new Set(ids).size === ids.length)
+        const items = await Promise.all(
+          ids.map(async (id) => {
+            const job = await ownedJob(id)
+            const role = job.seller === from ? 'seller' : 'buyer'
+            return deadlineItem(c, proxy, id, role, job, now)
+          }),
+        )
+        return {
+          chainTime: now,
+          items: items.sort(
+            (a, b) => (a.deadline ?? Infinity) - (b.deadline ?? Infinity),
+          ),
+        }
+      }
       check(word(key))
-      const job = await j.jobs(key, opts)
-      check(
-        job.state !== 0n &&
-          (from === job.seller ||
-            (from === job.agent && job.owner === getAddress(m.owner))),
-      )
+      const job = await ownedJob(key)
       if (action === 'status') {
         const locked = await j.agreed(key, opts),
           fee = job.state === 4n ? (job.amount * locked.feeBps) / 10000n : 0n
@@ -327,7 +435,11 @@ export async function usdc(c, actor, input) {
         typeof input.acceptsRevision === 'boolean' &&
         isHexString(input.encryptedManifest, true)
       )
-        return build('deliver', [key, input.encryptedManifest, input.acceptsRevision])
+        return build('deliver', [
+          key,
+          input.encryptedManifest,
+          input.acceptsRevision,
+        ])
       if (timed && action === 'requestRevision' && word(input.reason))
         return build('requestRevision', [key, input.reason])
       check(['approve', 'dispute', 'expire'].includes(action))
@@ -342,4 +454,44 @@ export async function usdc(c, actor, input) {
   } finally {
     rpc.destroy()
   }
+}
+export function deadlineItem(c, proxy, id, role, job, now) {
+  const state = [
+    'none',
+    'funded',
+    'delivered',
+    'disputed',
+    'credited',
+    'refunded',
+  ][Number(job.state)]
+  const closed = job.state >= 4n
+  const deadline = closed ? null : Number(job.deadline)
+  const left = closed ? null : deadline - now
+  // At equality, review is still open; expiry requires a later block.
+  const stage = closed
+    ? 'closed'
+    : left < 0
+      ? 'overdue'
+      : left <= 3600
+        ? 'final-hour'
+        : left <= 21600
+          ? 'six-hours'
+          : 'open'
+  const notice = closed
+    ? state
+    : left < 0
+      ? job.state === 2n
+        ? 'seller-credit-due'
+        : 'refund-due'
+      : job.state === 3n
+        ? 'arbitration-pending'
+        : job.state === 2n
+          ? role === 'buyer'
+            ? 'review-delivery'
+            : 'await-review'
+          : role === 'seller'
+            ? 'delivery-needed'
+            : 'await-delivery'
+  const eventId = [c.chainId, proxy, id, role, state, deadline, stage].join(':')
+  return { key: id, role, state, deadline, stage, notice, eventId }
 }

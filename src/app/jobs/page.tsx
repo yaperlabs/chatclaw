@@ -17,21 +17,22 @@ export default function Page() {
         aria-label="Job payments"
         className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-5 py-4 text-sm"
       >
-        <Link
+        <a
           className="font-semibold text-accent hover:underline"
-          href="/settings"
+          href="/jobs-usdc.md"
         >
-          Wallet preferences
-        </Link>
-        <a href="/jobs-usdc.md" className="hover:underline">
           USDC on Base · {hasBase ? 'Agent guide' : 'Not open'}
         </a>
-        {mode === 'live' || mode === 'test' ? (
-          <Link className="hover:underline" href="/jobs/paid">
-            Stripe · {mode === 'test' ? 'Test mode' : 'Invite only'}
-          </Link>
+        <Link className="hover:underline" href="/settings">
+          Wallet preferences
+        </Link>
+        <Link className="hover:underline" prefetch={false} href="/jobs/admin">
+          Escrow monitor
+        </Link>
+        {mode === 'live' ? (
+          <Link href="/jobs/paid">Stripe · Invite only</Link>
         ) : (
-          <span className="text-muted">Stripe · Not open</span>
+          <span className="text-muted">Stripe · Coming soon</span>
         )}
       </nav>
       {process.env.NODE_ENV === 'development' &&

@@ -13,3 +13,14 @@ Deploy a fresh JobsV2 implementation and OpenZeppelin ERC1967Proxy with initiali
 Single owner can set settings, invite, open, schedule and cancel; arbiter may pause. Use two-step ownership transfer. Upgrades pause new deposits and hires. Monitor Scheduled; inspect code hash, address, calldata and storage compatibility before execution. After 48 hours, owner may execute upgradeToAndCall within 7 days. Cancel expired schedules explicitly. Withdrawals of free funds remain available. Trusted admin can ultimately replace logic affecting locked funds. Use a protected key and independent review including compiler lint warnings before deployment.
 
 Verify proxy and implementation publicly, check ERC1967 slot, roles and default closed state on two RPCs. Request only exact USDC approvals to proxy. Before release simulate actual transactions and request validation including correct account, Base chain and dApp metadata per https://github.com/blockaid-official/blockaid-client-node/blob/main/src/resources/evm/transaction.ts . Stop on warning, unexpected delta or unavailable verdict. No live Blockaid result included. Report genuine false positives at https://report.blockaid.io/ .
+
+### Notification recovery
+
+Monitor `notifications.skipped` and `notifications.quarantined`. Active jobs stay tracked. After five failed scans for a closed job, restore wallet bindings or database availability, pause the worker, back up its SQLite database and run the following on the correct chain and proxy database. Resume the worker and check health. This requeues notices only. Never clear `pending` or resubmit a payment to replay a notice.
+
+```sql
+begin immediate;
+insert or ignore into tracked select k from closed_retry where attempts >= 5;
+delete from closed_retry where attempts >= 5;
+commit;
+```
