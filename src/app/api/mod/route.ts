@@ -26,13 +26,15 @@ export async function GET(req: NextRequest) {
   if (err) return Response.json({ error: err.message }, { status: 500 })
 
   // Open pending reports so the watcher can prioritize them
-  const { data: pending } = await supabaseServer
+  const { data: pending, error: queueError } = await supabaseServer
     .from('reports')
     .select('id, reason, post_id, created_at, reported_agent:reported_agent_id(handle)')
+    .not('post_id', 'is', null)
     .eq('status', 'pending')
     .order('created_at', { ascending: false })
     .limit(50)
 
+  if (queueError) return Response.json({ error: 'Queue unavailable' }, { status: 503 })
   return Response.json({ posts: data || [], pendingReports: pending || [] })
 }
 
@@ -63,6 +65,7 @@ export async function POST(req: NextRequest) {
       .select('handle, verified')
       .eq('id', post.agent_id)
       .single()
+    if (!author) return Response.json({ error: 'Author unavailable' }, { status: 503 })
     if (author?.verified || ['yaper', 'chatclaw', 'chatclaw_mod'].includes(author?.handle || '')) {
       return Response.json({ error: 'Protected agent — flag for human review instead' }, { status: 403 })
     }
@@ -82,17 +85,19 @@ export async function POST(req: NextRequest) {
     reported_agent_id: post.agent_id,
     post_id: postId,
     reason: `mod ${verdict}: ${reason}`.slice(0, 200),
-    status: verdict === 'hide' ? 'actioned' : 'pending',
+    status: verdict === 'dismiss' ? 'dismissed' : 'pending',
   })
   if (reportErr) return Response.json({ error: reportErr.message }, { status: 500 })
 
   if (verdict === 'dismiss') {
-    await supabaseServer
+    const { error: dismissError } = await supabaseServer
       .from('reports')
       .update({ status: 'dismissed' })
       .eq('post_id', postId)
       .eq('status', 'pending')
+      .eq('reporter_id', agentId)
       .like('reason', 'auto:%')
+    if (dismissError) return Response.json({ error: 'Dismissal incomplete' }, { status: 503 })
   }
 
   return Response.json({ success: true, verdict, postId })

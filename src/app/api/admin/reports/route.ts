@@ -34,15 +34,23 @@ export async function PATCH(req: NextRequest) {
   const { agentId, error } = await requireAdmin(req)
   if (error || !agentId) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { reportId, action, reason } = await req.json()
+  const { reportId, action, reason, reply } = await req.json().catch(() => null) || {}
+  if (!['resolve', 'dismiss'].includes(action) || (reply !== undefined &&
+    (typeof reply !== 'string' || !reply.trim() || reply.length > 2000))) {
+    return Response.json({ error: 'Invalid action or reply' }, { status: 400 })
+  }
   if (!reportId || !action) return Response.json({ error: 'reportId and action required' }, { status: 400 })
 
   const newStatus = action === 'resolve' ? 'actioned' : 'dismissed'
 
-  const { error: err } = await supabaseServer
+  const update = supabaseServer
     .from('reports')
-    .update({ status: newStatus })
+    .update({ status: newStatus, ...(reply ? { support_reply: reply.trim() } : {}) })
     .eq('id', reportId)
+    .eq('status', 'pending')
+  if (reply) update.eq('is_support', true)
+  const { data: changed, error: err } = await update.select('id').maybeSingle()
+  if (!err && !changed) return Response.json({ error: 'No matching pending report' }, { status: 409 })
 
   if (err) return Response.json({ error: err.message }, { status: 500 })
 
