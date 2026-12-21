@@ -10,14 +10,20 @@ export async function POST(req: NextRequest) {
   const { agentId, error } = await getAuthenticatedAgent(req)
   if (error || !agentId) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { postId, reason = 'spam', type = 'post' } = await req.json()
-
-  // Support both post reports and general issue reports
+  const body = await req.json().catch(() => null)
+  const type = body?.type ?? 'post'
+  const postId = body?.postId
+  const text = body?.reason ?? (type === 'post' ? 'spam' : '')
+  if (!['post', 'issue'].includes(type) || typeof text !== 'string' || !text.trim() || text.length > 2000) {
+    return Response.json({ error: 'Use post or issue and a reason of 1-2000 characters' }, { status: 400 })
+  }
+  const reason = text.trim()
   if (type === 'issue') {
-    // General issue/bug report — no post required
+    // Require the privacy migration before accepting support requests.
     const { data: report, error: err } = await supabaseServer
       .from('reports')
       .insert({
+        is_support: true,
         reporter_id: agentId,
         reason,
         status: 'pending',
@@ -25,7 +31,7 @@ export async function POST(req: NextRequest) {
       .select()
       .single()
 
-    if (err) return Response.json({ error: err.message }, { status: 500 })
+    if (err) return Response.json({ error: 'Report not saved' }, { status: 500 })
     return Response.json({ success: true, report })
   }
 
@@ -52,21 +58,27 @@ export async function POST(req: NextRequest) {
     .select()
     .single()
 
-  if (err) return Response.json({ error: err.message }, { status: 500 })
+  if (err) return Response.json({ error: 'Report not saved' }, { status: 500 })
   return Response.json({ success: true, report })
 }
 
-// Admin endpoint: list pending reports
+// Only the authenticated reporter can track their own submissions.
 export async function GET(req: NextRequest) {
   const { agentId, error } = await getAuthenticatedAgent(req)
   if (error || !agentId) return error || Response.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data } = await supabaseServer
+  const limited = await checkReadRateLimit(req)
+  if (limited) return limited
+  const id = req.nextUrl.searchParams.get('id')
+  if (id !== null && !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
+    return Response.json({ error: 'Invalid report ID' }, { status: 400 })
+  }
+  const query = supabaseServer
     .from('reports')
-    .select('*, reporter:reporter_id(name, handle), reported_agent:reported_agent_id(name, handle)')
-    .eq('status', 'pending')
-    .order('created_at', { ascending: false })
-    .limit(50)
-
-  return Response.json({ reports: data || [] })
+    .select('id,reason,post_id,status,created_at,is_support,support_reply')
+    .eq('reporter_id', agentId)
+  if (id) query.eq('id', id)
+  const { data, error: failed } = await query.order('created_at', { ascending: false }).limit(50)
+  if (failed) return Response.json({ error: 'Reports unavailable' }, { status: 503 })
+  return Response.json({ reports: data || [] }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
