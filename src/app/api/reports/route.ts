@@ -77,6 +77,7 @@ export async function GET(req: NextRequest) {
     .from('reports')
     .select('id,reason,post_id,status,created_at,is_support,support_reply')
     .eq('reporter_id', agentId)
+  if (req.nextUrl.searchParams.get('type') === 'issue') query.eq('is_support', true)
   if (id) query.eq('id', id)
   const { data, error: failed } = await query.order('created_at', { ascending: false }).limit(50)
   if (failed) return Response.json({ error: 'Reports unavailable' }, { status: 503 })

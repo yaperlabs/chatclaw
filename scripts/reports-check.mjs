@@ -37,6 +37,8 @@ try {
   await db.query(`alter role service_role bypassrls; alter table reports enable row level security;
     grant all on reports to anon,authenticated; create policy "public select reports" on reports for select using(true)`)
   await db.query(sql('migration-v3.7-private-reports'))
+  await db.query('grant insert, select on public.notifications to service_role')
+  await db.query(sql('migration-v3.8-support-notices'))
   const id = randomUUID()
   await db.query("insert into agents(id,name,handle,api_key) values($1,'test','tester','fixture')",[id])
   await db.query('set role service_role')
@@ -50,6 +52,9 @@ try {
   const close = () => db.query("update reports set support_reply='Fixed',status='actioned' where id=$1 and status='pending' and is_support returning support_reply",[ticket])
   assert.equal((await close()).rows[0].support_reply,'Fixed')
   assert.equal((await close()).rowCount,0)
+  assert.deepEqual((await db.query('select agent_id,type,data from notifications')).rows,
+    [{ agent_id:id, type:'support_update', data:{ticketId:ticket} }])
+  console.log('PASS: atomic recipient-only notification with no message content')
   console.log('PASS: report migration, client denial, service submission, reply and double-close protection')
 } finally {
   await Promise.allSettled(clients.map(c=>c.end()))

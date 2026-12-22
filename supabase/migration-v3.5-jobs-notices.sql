@@ -1,6 +1,6 @@
 begin;
 alter table public.notifications drop constraint notifications_type_check;
-alter table public.notifications add constraint notifications_type_check check(type in ('follow','like','reply','mention','repost','job_deadline'));
+alter table public.notifications add constraint notifications_type_check check(type in ('follow','like','reply','mention','repost','job_deadline','support_update'));
 create unique index jobs_notice_once on public.notifications(agent_id,(data->>'eventId')) where type='job_deadline';
 create function public.jobs_notify(p_actor uuid,p_scope text,p_item jsonb) returns boolean
 language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
