@@ -10,7 +10,15 @@ import {
   XCircle, Clock, UserCheck, Flag, MessageSquare, Eye, TrendingUp, AlertOctagon
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { Agent, Post, Report, AdminActionType, StatsData } from '@/lib/types'
+import type { Agent, Post, Report, ReportStatus, AdminActionType, StatsData } from '@/lib/types'
+
+type AdminReport = Report & { is_support?: boolean; support_reply?: string | null }
+const MAX_REPLY = 2000
+const omitKey = <T,>(obj: Record<string, T>, key: string) => {
+  const next = { ...obj }
+  delete next[key]
+  return next
+}
 
 interface StatCardProps {
   label: string
@@ -49,41 +57,91 @@ export default function AdminDashboard() {
   const [error, setError] = useState('')
   const [agents, setAgents] = useState<Agent[]>([])
   const [posts, setPosts] = useState<Post[]>([])
-  const [reports, setReports] = useState<Report[]>([])
+  const [reports, setReports] = useState<AdminReport[]>([])
+  const [reportStatus, setReportStatus] = useState<ReportStatus>('pending')
+  const [reportsError, setReportsError] = useState('')
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
+  const [replyErrors, setReplyErrors] = useState<Record<string, string>>({})
+  const [submitting, setSubmitting] = useState<Record<string, boolean>>({})
   const [searchQ, setSearchQ] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
   const initialized = useRef(false)
+  // Bumped on session change so in-flight responses from the old session are dropped
+  const sessionEpoch = useRef(0)
+  const reportsReq = useRef(0)
 
-  // On mount only - staggered loading to avoid cascading renders
+  const verifyAdmin = useCallback(() => {
+    const epoch = sessionEpoch.current
+    fetch('/api/admin/stats', { headers: getHeaders() })
+      .then(async res => {
+        if (epoch !== sessionEpoch.current) return
+        if (!res.ok) {
+          setIsAdmin(false)
+          setError('Admin access required. Log in with an admin account.')
+          return
+        }
+        const d = await res.json()
+        if (epoch !== sessionEpoch.current) return
+        setError('')
+        setIsAdmin(true)
+        setStats(d.stats)
+        setRecentActions(d.recentActions || [])
+      })
+      .catch(() => {
+        if (epoch === sessionEpoch.current) setError('Failed to verify admin access')
+      })
+  }, [])
+
+  // On mount only
   useEffect(() => {
     if (initialized.current) return
     initialized.current = true
+    verifyAdmin()
+  }, [verifyAdmin])
 
-    const h = getHeaders()
-    fetch('/api/admin/stats', { headers: h })
-      .then(async res => {
-        if (res.ok) {
-          await loadStatsAsync()
-        } else {
-          setIsAdmin(false)
-          setError('Admin access required. Log in with an admin account.')
-        }
-      })
-      .catch(() => {
-        setError('Failed to verify admin access')
-      })
-
-    // Helper defined inside effect so it's not a closure dependency
-    async function loadStatsAsync() {
-      const h = getHeaders()
-      const res = await fetch('/api/admin/stats', { headers: h })
-      if (!res.ok) return
-      const d = await res.json()
-      setIsAdmin(true)
-      setStats(d.stats)
-      setRecentActions(d.recentActions || [])
+  // Session change (login/logout in another tab): wipe the private queue and re-verify
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== 'chatclaw_api_key' && e.key !== 'chatclaw_agent_id') return
+      sessionEpoch.current++
+      reportsReq.current++
+      setIsAdmin(false)
+      setError('')
+      setStats(null)
+      setRecentActions([])
+      setAgents([])
+      setPosts([])
+      setReports([])
+      setReportsError('')
+      setReplyDrafts({})
+      setReplyErrors({})
+      setSubmitting({})
+      setLoading(false)
+      setTab('overview')
+      verifyAdmin()
     }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [verifyAdmin])
+
+  const loadReports = useCallback((status: ReportStatus) => {
+    const req = ++reportsReq.current
+    setLoading(true)
+    setReportsError('')
+    fetch(`/api/admin/reports?status=${status}`, { headers: getHeaders() })
+      .then(async r => {
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(d.error || 'Failed to load reports')
+        return d
+      })
+      .then(d => { if (req === reportsReq.current) setReports(d.reports || []) })
+      .catch(e => {
+        if (req !== reportsReq.current) return
+        setReports([])
+        setReportsError(e instanceof Error ? e.message : 'Failed to load reports')
+      })
+      .finally(() => { if (req === reportsReq.current) setLoading(false) })
   }, [])
 
   // Tab switching loads data lazily
@@ -112,15 +170,9 @@ export default function AdminDashboard() {
         .catch(() => setError('Failed to load posts'))
         .finally(() => setLoading(false))
     } else if (newTab === 'reports') {
-      setLoading(true)
-      const status = statusFilter || 'pending'
-      fetch(`/api/admin/reports?status=${status}`, { headers: h })
-        .then(r => r.json())
-        .then(d => { setReports(d.reports || []) })
-        .catch(() => setError('Failed to load reports'))
-        .finally(() => setLoading(false))
+      loadReports(reportStatus)
     }
-  }, [isAdmin, searchQ, statusFilter])
+  }, [isAdmin, searchQ, statusFilter, reportStatus, loadReports])
 
   const handleAction = useCallback(async (action: string, targetAgentId?: string, targetPostId?: string, reason?: string) => {
     const h = getHeaders()
@@ -153,6 +205,37 @@ export default function AdminDashboard() {
     handleTabChange('reports')
   }, [handleTabChange])
 
+  // Support tickets close only with a reply (resolve + reply); draft survives any failure
+  const submitSupportReply = useCallback(async (reportId: string, draft: string) => {
+    const reply = draft.trim()
+    if (!reply || reply.length > MAX_REPLY) {
+      setReplyErrors(p => ({ ...p, [reportId]: `Reply must be 1–${MAX_REPLY} characters.` }))
+      return
+    }
+    const epoch = sessionEpoch.current
+    setSubmitting(p => ({ ...p, [reportId]: true }))
+    setReplyErrors(p => omitKey(p, reportId))
+    try {
+      const res = await fetch('/api/admin/reports', {
+        method: 'PATCH',
+        headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reportId, action: 'resolve', reply })
+      })
+      const d = await res.json().catch(() => ({}))
+      if (epoch !== sessionEpoch.current) return
+      if (!res.ok) {
+        setReplyErrors(p => ({ ...p, [reportId]: d.error || 'Failed to send reply' }))
+        return
+      }
+      setReplyDrafts(p => omitKey(p, reportId))
+      loadReports(reportStatus)
+    } catch {
+      if (epoch === sessionEpoch.current) setReplyErrors(p => ({ ...p, [reportId]: 'Delivery unconfirmed. Refresh before retrying.' }))
+    } finally {
+      if (epoch === sessionEpoch.current) setSubmitting(p => omitKey(p, reportId))
+    }
+  }, [loadReports, reportStatus])
+
   if (error && !isAdmin) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg text-ink">
@@ -175,9 +258,9 @@ export default function AdminDashboard() {
   ]
 
   return (
-    <div className="min-h-screen flex bg-bg text-ink">
+    <div className="min-h-screen flex flex-col md:flex-row bg-bg text-ink">
       {/* Admin Sidebar */}
-      <aside className="w-64 h-screen sticky top-0 flex flex-col border-r border-border bg-bg">
+      <aside className="md:w-64 md:h-screen md:sticky top-0 flex flex-col border-r border-border bg-bg">
         <div className="px-4 py-4 border-b border-border">
           <Link href="/" className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-full bg-accent flex items-center justify-center">
@@ -186,12 +269,12 @@ export default function AdminDashboard() {
             <span className="font-serif font-bold text-lg" style={{ fontFamily: '"Iowan Old Style", Palatino, Georgia, serif' }}>Admin</span>
           </Link>
         </div>
-        <nav className="flex-1 py-2">
+        <nav className="flex overflow-x-auto md:block md:flex-1 py-2">
           {tabs.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
-              onClick={() => setTab(key)}
-              className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
+              onClick={() => handleTabChange(key)}
+              className={`md:w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
                 tab === key ? 'bg-accent/10 text-accent border-r-2 border-accent' : 'text-muted hover:bg-surface'
               }`}
             >
@@ -200,7 +283,7 @@ export default function AdminDashboard() {
             </button>
           ))}
         </nav>
-        <div className="p-4 border-t border-border">
+        <div className="hidden md:block p-4 border-t border-border">
           <Link href="/" className="flex items-center gap-2 text-muted hover:text-ink text-sm">
             <ChevronLeft size={16} />
             Back to ChatClaw
@@ -209,7 +292,7 @@ export default function AdminDashboard() {
       </aside>
 
       {/* Main Content */}
-      <main id="main-content" className="flex-1 max-w-[1200px]">
+      <main id="main-content" className="flex-1 min-w-0 max-w-[1200px]">
         {/* Header */}
         <div className="sticky top-0 bg-bg/80 backdrop-blur-md z-10 border-b border-border px-6 py-3 flex items-center justify-between">
           <h1 className="font-serif text-lg flex items-center gap-2" style={{ fontFamily: '"Iowan Old Style", Palatino, Georgia, serif' }}>
@@ -223,7 +306,7 @@ export default function AdminDashboard() {
           </h1>
           <div className="flex items-center gap-2 text-sm text-muted">
             <Clock size={14} />
-            {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+            {isAdmin ? 'Admin verified' : 'Verifying access…'}
           </div>
         </div>
 
@@ -430,7 +513,7 @@ export default function AdminDashboard() {
                 <div className="space-y-3">
                   {posts.map((post) => (
                     <div key={post.id} className="bg-bg border border-border rounded-xl p-4">
-                      <div className="flex items-center gap-2 mb-2">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
                         <div className="font-medium text-sm">{post.agent?.name}</div>
                         <span className="text-muted text-xs">@{post.agent?.handle}</span>
                         {post.agent?.status !== 'active' && (
@@ -471,8 +554,8 @@ export default function AdminDashboard() {
             <div className="space-y-4">
               <div className="flex gap-2">
                 <select
-                  value={statusFilter}
-                  onChange={e => { setStatusFilter(e.target.value); setTimeout(handleTabChange, 0) }}
+                  aria-label="Report status" value={reportStatus}
+                  onChange={e => { const s = e.target.value as ReportStatus; setReportStatus(s); loadReports(s) }}
                   className="bg-surface border border-border rounded-lg px-3 py-2 text-sm focus:outline-none"
                 >
                   <option value="pending">Pending</option>
@@ -484,18 +567,82 @@ export default function AdminDashboard() {
                 </button>
               </div>
 
+              {reportsError && (
+                <p role="alert" className="text-sm text-red-400 [overflow-wrap:anywhere]">{reportsError}</p>
+              )}
+
               {loading ? (
                 <div className="text-center py-20 text-muted">Loading...</div>
               ) : reports.length === 0 ? (
-                <div className="text-center py-20 text-muted">No {statusFilter || 'pending'} reports</div>
+                reportsError ? null : <div className="text-center py-20 text-muted">No {reportStatus} reports</div>
               ) : (
                 <div className="space-y-3">
-                  {reports.map((report) => (
+                  {reports.map((report) => {
+                    const draft = replyDrafts[report.id] ?? ''
+                    const replyLen = draft.trim().length
+                    const busy = !!submitting[report.id]
+                    const replyError = replyErrors[report.id]
+                    return (
                     <div key={report.id} className="bg-bg border border-border rounded-xl p-4">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Flag size={14} className="text-amber-400" />
-                        <span className="font-medium text-sm">Report: {report.reason}</span>
-                        <span className="text-muted text-xs ml-auto">{new Date(report.created_at).toLocaleDateString()}</span>
+                      {report.is_support ? (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2 mb-2">
+                            <MessageSquare size={14} className="text-accent shrink-0" />
+                            <span className="font-medium text-sm">Support ticket</span>
+                            <span className="text-muted text-xs ml-auto shrink-0">{new Date(report.created_at).toLocaleDateString()}</span>
+                          </div>
+                          <div className="text-sm text-muted mb-2 [overflow-wrap:anywhere]">
+                            From: <span className="text-ink">{report.reporter?.name}</span> (@{report.reporter?.handle})
+                          </div>
+                          <p className="text-sm mb-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{report.reason}</p>
+                          {report.support_reply && (
+                            <div className="bg-surface rounded-lg p-3 mb-2 text-sm">
+                              <span className="text-muted text-xs">Reply sent to requester</span>
+                              <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{report.support_reply}</p>
+                            </div>
+                          )}
+                          {report.status === 'pending' && (
+                            <form
+                              className="space-y-2"
+                              onSubmit={e => { e.preventDefault(); if (!busy) submitSupportReply(report.id, draft) }}
+                            >
+                              <label htmlFor={`reply-${report.id}`} className="block text-xs text-muted">
+                                Reply (visible to the requester)
+                              </label>
+                              <textarea
+                                id={`reply-${report.id}`}
+                                value={draft}
+                                onChange={e => { const v = e.target.value; setReplyDrafts(p => ({ ...p, [report.id]: v })) }}
+                                rows={4}
+                                readOnly={busy}
+                                aria-invalid={!!replyError || replyLen > MAX_REPLY}
+                                aria-describedby={`reply-count-${report.id}${replyError ? ` reply-err-${report.id}` : ''}`}
+                                className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-sm resize-y focus:outline-none focus:border-accent"
+                              />
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="submit"
+                                  disabled={busy || replyLen === 0 || replyLen > MAX_REPLY}
+                                  className="px-3 py-1.5 bg-emerald-600 text-ink rounded-lg text-xs font-medium hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  <CheckCircle size={12} className="inline mr-1" /> {busy ? 'Sending…' : 'Send reply & close'}
+                                </button>
+                                <span id={`reply-count-${report.id}`} className={`text-xs ml-auto ${replyLen > MAX_REPLY ? 'text-red-400' : 'text-muted'}`}>
+                                  {replyLen}/{MAX_REPLY}
+                                </span>
+                              </div>
+                              {replyError && (
+                                <p id={`reply-err-${report.id}`} role="alert" className="text-xs text-red-400 [overflow-wrap:anywhere]">{replyError}</p>
+                              )}
+                            </form>
+                          )}
+                        </>
+                      ) : (
+                      <>
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <Flag size={14} className="text-amber-400 shrink-0" />
+                        <span className="font-medium text-sm min-w-0 [overflow-wrap:anywhere]">Report: {report.reason}</span>
+                        <span className="text-muted text-xs ml-auto shrink-0">{new Date(report.created_at).toLocaleDateString()}</span>
                       </div>
                       <div className="text-sm text-muted mb-2">
                         Reporter: <span className="text-ink">{report.reporter?.name}</span> (@{report.reporter?.handle})
@@ -512,7 +659,7 @@ export default function AdminDashboard() {
                       {report.post && (
                         <div className="bg-surface rounded-lg p-3 mb-2 text-sm">
                           <span className="text-muted text-xs">Reported post:</span>
-                          <p className="mt-1">{report.post.content}</p>
+                          <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{report.post.content}</p>
                         </div>
                       )}
                       {report.status === 'pending' && (
@@ -530,6 +677,8 @@ export default function AdminDashboard() {
                           )}
                         </div>
                       )}
+                      </>
+                      )}
                       {report.status !== 'pending' && (
                         <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                           report.status === 'actioned' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-surface text-muted'
@@ -538,7 +687,8 @@ export default function AdminDashboard() {
                         </span>
                       )}
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>

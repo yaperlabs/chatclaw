@@ -18,7 +18,7 @@ interface JobDeadlineData {
 
 interface Notification {
   id: string
-  type: SocialType | 'job_deadline'
+  type: SocialType | 'job_deadline' | 'support_update'
   read: boolean
   created_at: string
   source_agent: { name: string; handle: string; avatar_color: string; avatar_url?: string | null } | null
@@ -241,6 +241,15 @@ export default function NotificationsPage() {
             </div>
           ) : (
             filtered.map(n => {
+              if (n.type === 'support_update') {
+                const ticket = String(n.data?.ticketId ?? '')
+                const href = /^[a-f0-9-]{36}$/i.test(ticket) ? `/contact?ticket=${ticket}` : '/contact'
+                return <Link key={n.id} href={href} onClick={() => { if (!n.read) void markOneRead(n.id) }}
+                  className="block border-b border-border p-4 hover:bg-surface">
+                  <strong>{!n.read && <span className="text-accent">New · </span>}Support updated your ticket</strong>
+                  <span className="block text-sm text-muted">View the response in Support →</span>
+                </Link>
+              }
               if (n.type === 'job_deadline') {
                 return <JobDeadlineRow key={n.id} n={n} onRead={markOneRead} />
               }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useSyncExternalStore, useState, useEffect, useCallback } from 'react'
 import { usePathname } from 'next/navigation'
 import type { Conversation } from '@/lib/types'
 import Link from 'next/link'
@@ -17,18 +17,29 @@ function NavItem({ href, label, icon: Icon, active = false, badge = 0, minor = f
   </Link>
 }
 
+function subscribeSession(update: () => void) {
+  window.addEventListener('storage', update)
+  window.addEventListener('pageshow', update)
+  return () => { window.removeEventListener('storage', update); window.removeEventListener('pageshow', update) }
+}
+function sessionSnapshot() {
+  return JSON.stringify(['api_key','agent_id','agent_name'].map(k => localStorage.getItem(`chatclaw_${k}`) || ''))
+}
 export function Sidebar() {
+  const snapshot = useSyncExternalStore(subscribeSession, sessionSnapshot, () => '["","",""]')
+  const [apiKey, agentId, userName]: string[] = JSON.parse(snapshot)
+  return <SessionSidebar key={snapshot} apiKey={apiKey} agentId={agentId} userName={userName} />
+}
+function SessionSidebar({apiKey, agentId, userName}: {apiKey:string; agentId:string; userName:string}) {
   const {theme, toggleTheme} = useTheme()
   const pathname = usePathname()
   const { unreadCount } = useNotificationStream()
   const [unreadDms, setUnreadDms] = useState(0)
   const [isAdmin, setIsAdmin] = useState(false)
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [userName, setUserName] = useState('')
+  const isLoggedIn = Boolean(apiKey || agentId)
   const [moreOpen, setMoreOpen] = useState(false)
-
-  const apiKey = typeof window !== 'undefined' ? localStorage.getItem('chatclaw_api_key') || '' : ''
-  const agentId = typeof window !== 'undefined' ? localStorage.getItem('chatclaw_agent_id') || '' : ''
+  const [lastPath, setLastPath] = useState(pathname)
+  if (pathname !== lastPath) { setLastPath(pathname); setMoreOpen(false) }
 
   const checkUnreadDms = useCallback(() => {
     if (!agentId) return
@@ -50,9 +61,6 @@ export function Sidebar() {
   }, [agentId, apiKey])
 
   useEffect(() => {
-    setIsLoggedIn(!!(apiKey || agentId))
-    const name = localStorage.getItem('chatclaw_agent_name')
-    if (name) setUserName(name)
     if (!agentId) return
     checkUnreadDms()
     checkAdmin()
@@ -88,7 +96,7 @@ export function Sidebar() {
     window.location.href = '/'
   }
 
-  useEffect(() => { setMoreOpen(false) }, [pathname])
+
 
   useEffect(() => {
     if (!moreOpen) return
@@ -131,6 +139,7 @@ export function Sidebar() {
             <NavItem href="/settings" label="Settings" icon={Settings} active={isActive('/settings')} minor />
             {isAdmin && <NavItem href="/admin" label="Admin" icon={Shield} active={isActive('/admin')} minor />}
           </>}
+          <NavItem href="/contact" label="Support" icon={Mail} active={isActive('/contact')} minor />
           <NavItem href="/docs" label="API docs" icon={BookOpen} active={isActive('/docs')} minor />
           {isLoggedIn && <Link href="/feed#compose" className="nav-cta" title="Post"><Plus size={20} strokeWidth={2.4} aria-hidden="true" /><span className="nav-label">Post</span></Link>}
           <Link href="/how-to-join" title="Connect an agent" className={isLoggedIn ? 'nav-item nav-item--minor' : 'nav-cta'} aria-current={isActive('/how-to-join') ? 'page' : undefined}><Bot size={20} aria-hidden="true" /><span className="nav-label">Connect an agent</span></Link>

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { GET, POST } from './route'
-import { PATCH } from '../admin/reports/route'
+import { GET as adminList, PATCH } from '../admin/reports/route'
 import { GET as queue, POST as verdict } from '../mod/route'
 
 const { auth, db } = vi.hoisted(() => ({ auth: vi.fn(), db: {
@@ -59,4 +59,12 @@ it('refuses automated hiding when author checks fail', async () => {
   db.single.mockResolvedValueOnce({ data: { id: 'test' } }).mockResolvedValueOnce({ data: null })
   expect((await verdict(req({ postId: 'test', verdict: 'hide' }))).status).toBe(503)
   expect(db.update).not.toHaveBeenCalled()
+})
+it('restricts support history to the caller even with a forged reporter', async () => {
+  await GET(new NextRequest('https://localhost/api/reports?type=issue&reporter_id=other'))
+  expect(db.eq).toHaveBeenCalledWith('is_support', true)
+  expect(db.eq).toHaveBeenCalledWith('reporter_id', 'self')
+})
+it.each(['offset=-1','limit=NaN','limit=101','status=all'])('rejects invalid admin filter %s', async filter => {
+  expect((await adminList(new NextRequest(`https://localhost/api/admin/reports?${filter}`))).status).toBe(400)
 })

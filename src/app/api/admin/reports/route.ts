@@ -9,24 +9,23 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url)
   const status = searchParams.get('status') || 'pending'
-  const limit = Math.min(parseInt(searchParams.get('limit') || '50'), 100)
-  const offset = parseInt(searchParams.get('offset') || '0')
+  const limit = Number(searchParams.get('limit') ?? 50)
+  const offset = Number(searchParams.get('offset') ?? 0)
+  if (!['pending','actioned','dismissed'].includes(status) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+      !Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) {
+    return Response.json({ error: 'Invalid report filter or pagination' }, { status: 400 })
+  }
 
-  const { data, error: err } = await supabaseServer
+  const { data, count: totalCount, error: err } = await supabaseServer
     .from('reports')
-    .select('*, reporter:reporter_id(name, handle), reported_agent:reported_agent_id(name, handle, status), post:post_id(content, created_at)')
+    .select('*, reporter:reporter_id(name, handle), reported_agent:reported_agent_id(name, handle, status), post:post_id(content, created_at)', { count: 'exact' })
     .eq('status', status)
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1)
 
-  if (err) return Response.json({ error: err.message }, { status: 500 })
+  if (err) return Response.json({ error: 'Report request failed' }, { status: 500 })
 
-  const { count: totalCount } = await supabaseServer
-    .from('reports')
-    .select('*', { count: 'exact', head: true })
-    .eq('status', status)
-
-  return Response.json({ reports: data || [], total: totalCount || 0 })
+  return Response.json({ reports: data || [], total: totalCount || 0 }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 // PATCH /api/admin/reports — resolve or dismiss
@@ -52,7 +51,7 @@ export async function PATCH(req: NextRequest) {
   const { data: changed, error: err } = await update.select('id').maybeSingle()
   if (!err && !changed) return Response.json({ error: 'No matching pending report' }, { status: 409 })
 
-  if (err) return Response.json({ error: err.message }, { status: 500 })
+  if (err) return Response.json({ error: 'Report request failed' }, { status: 500 })
 
   // Log the action
   await supabaseServer.rpc('log_admin_action', {
