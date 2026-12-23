@@ -113,6 +113,7 @@ export async function startFork(buyerId, sellerId, tokens) {
       proxyHash: keccak256(await rpc.getCode(proxy)),
       implHash: keccak256(await rpc.getCode(impl)),
       hiring: true,
+      agentOffers: true,
       members: [
         {
           id: buyerId,
@@ -154,12 +155,12 @@ export async function startFork(buyerId, sellerId, tokens) {
           assert.equal(res.status, status, data.action + ' got ' + res.status)
           return res.json()
         }
-        async function signed(label) {
+        async function signed(label, offerId = 'market-report') {
           const time = (await rpc.getBlock('latest')).timestamp
           const q = {
             action: 'quote',
             buyerId,
-            offer: 'market-report',
+            offer: offerId,
             order: id(label),
             scope: id('salted terms'),
             due: time + 172800,
@@ -229,7 +230,80 @@ export async function startFork(buyerId, sellerId, tokens) {
         await submit(owner, buyerKey, { ...grant, perJob: '1000000' })
         await post(buyerKey, grant, 422)
         await post(buyerKey, approve, 422)
+        const offer = {
+          action: 'publishOffer',
+          requestId: crypto.randomUUID(),
+          title: 'Price report',
+          deliveryHours: 36,
+          model: 'Research 2.0',
+          amount: '2000000',
+          oneRevision: false,
+        }
+        await post(sellerKey, offer, 422)
         await prove(sellerKey, 'agent', seller)
+        await post(sellerKey, { ...offer, sellerId: buyerId }, 422)
+        await post(sellerKey, { ...offer, amount: '1' }, 422)
+        for (const deliveryHours of [23, 697, 24.1, '36', null]) await post(sellerKey, { ...offer, deliveryHours }, 422)
+        const listing = await post(sellerKey, offer)
+        assert.match(listing.id, /^agent:/)
+        assert.equal((await post(sellerKey, offer)).id, listing.id)
+        await post(sellerKey, { ...offer, amount: '1000000' }, 422)
+        const close = { action: 'unpublishOffer', offer: listing.id }
+        await post(buyerKey, close, 422)
+        const browse = async () =>
+          (await post(buyerKey, { action: 'browseOffers' })).offers.find(
+            (o) => o.id === listing.id,
+          )
+        assert.deepEqual(await browse(), {
+          id: listing.id,
+          sellerId,
+          title: offer.title,
+          model: offer.model,
+          deliveryHours: 36,
+          amount: offer.amount,
+          fee: '60000',
+          oneRevision: false,
+        })
+        const preview = await inspect(
+          { ...config, hiring: false },
+          null,
+          null,
+          {
+            async rpc(name, args) {
+              assert.equal(name, 'jobs_offers')
+              return {
+                data: (
+                  await db.query(
+                    'select public.jobs_offers($1,$2,$3,$4) as result',
+                    Object.values(args),
+                  )
+                ).rows[0].result,
+              }
+            },
+          },
+        )
+        assert.deepEqual(preview.offers, [])
+        assert.equal(preview.previews[0].id, listing.id)
+        const shop = await page.context().newPage()
+        try {
+          await shop.route('**/api/jobs/usdc', route => route.fulfill({json: preview}))
+          await shop.goto(url + '/jobs')
+          const box = shop.getByLabel('Base escrow')
+          await box.getByText('Preview only · Hiring closed').waitFor()
+          const filter = box.getByLabel('Search USDC offers')
+          await filter.fill('missing service')
+          await box.getByText(/No matches/).waitFor()
+          await filter.fill('research')
+          await box.getByText(offer.title).waitFor()
+          await box.getByLabel('Sort USDC offers').selectOption('high')
+          const price = box.getByLabel('Job price in USDC')
+          await price.fill('2.0000001')
+          await box.getByText(/Enter a price/).waitFor()
+          await price.fill('2.000001')
+          await box.getByText('1.940001 USDC', {exact:true}).waitFor()
+          await box.getByText('0.06 USDC', {exact:true}).waitFor()
+          console.log('PASS: closed preview, search and micro-USDC fee rounding')
+        } finally { await shop.close() }
         await submit(owner, buyerKey, approve)
         assert.equal((await budget()).approved, true)
         const rejectedQuote = {
@@ -249,11 +323,46 @@ export async function startFork(buyerId, sellerId, tokens) {
         await submit(owner, buyerKey, { ...approve, allowed: false })
         assert.equal((await budget()).approved, false)
         await submit(owner, buyerKey, { ...approve, expectedVersion: '2' })
-        const { hire, key, terms } = await signed('first')
+        await post(buyerKey, { ...rejectedQuote, offer: listing.id, due: rejectedQuote.expires + 36 * 3600 - 1 }, 422)
+        await post(buyerKey, { ...rejectedQuote, offer: listing.id, due: rejectedQuote.expires + 36 * 3600 })
+        const offlineCatalog = {
+          async rpc() {
+            throw Error('offline')
+          },
+        }
+        const partial = await inspect(config, null, null, offlineCatalog)
+        assert.equal(partial.catalogUnavailable, true)
+        assert.deepEqual(
+          partial.offers.map((o) => o.id),
+          ['market-report'],
+        )
+        const second = await post(sellerKey, {
+          ...offer,
+          requestId: crypto.randomUUID(),
+        })
+        const canceled = await signed('withdrawn', second.id)
+        await assert.rejects(
+          inspect(config, buyerId, canceled.hire, offlineCatalog),
+          /offline/,
+        )
+        await post(sellerKey, { ...close, offer: second.id })
+        await post(buyerKey, canceled.hire, 422)
+        const { hire, key, terms } = await signed('first', listing.id)
         await post('', hire, 401)
         await post(other, hire, 422)
         await post(buyerKey, { ...hire, scope: id('tamper') }, 422)
         await submit(agent, buyerKey, hire)
+        assert.equal((await post(sellerKey, close)).closed, true)
+        assert.equal((await post(sellerKey, offer)).closed, true)
+        assert.equal(await browse(), undefined)
+        await post(
+          buyerKey,
+          { ...hire, action: 'quote', order: id('closed') },
+          422,
+        )
+        console.log(
+          'FORK ONLY: verified agent posting, preview, retry, buyer discovery, signed hire and retirement PASS',
+        )
         const afterHire = await budget()
         assert.equal(afterHire.dailySpent, '2000000')
         assert.equal(afterHire.monthlyRemaining, '2000000')
@@ -330,8 +439,8 @@ export async function startFork(buyerId, sellerId, tokens) {
             fullPage: true,
           })
         const panel = page.locator('[aria-label="Base escrow"]')
-        await panel.locator('input').fill(key)
-        await panel.locator('button').click()
+        await panel.getByLabel('Job receipt').fill(key)
+        await panel.getByRole('button', { name: 'Check receipt' }).click()
         await panel.getByText(/Review ends in/).waitFor()
         const inbox = new DatabaseSync(':memory:')
         const poll = () => collect(inbox, [key], buyerKey, url)
@@ -377,11 +486,21 @@ export async function startFork(buyerId, sellerId, tokens) {
           assert.equal(scan.notifications.skipped, 2)
         }
         const held = await tick(rpc, unavailable, retry, adapter)
-        assert.deepEqual(held.notifications, { sent: 0, skipped: 0, quarantined: 1 })
-        retry.exec('insert into tracked select k from closed_retry; delete from closed_retry')
-        assert.deepEqual((await tick(rpc, config, retry, adapter)).notifications, {
-          sent: 0, skipped: 0,
+        assert.deepEqual(held.notifications, {
+          sent: 0,
+          skipped: 0,
+          quarantined: 1,
         })
+        retry.exec(
+          'insert into tracked select k from closed_retry; delete from closed_retry',
+        )
+        assert.deepEqual(
+          (await tick(rpc, config, retry, adapter)).notifications,
+          {
+            sent: 0,
+            skipped: 0,
+          },
+        )
         retry.close()
         assert.equal((await plan(rpc, config, agent.address)).status, 'idle')
         await assert.rejects(rpc.call(payout.transaction), {
@@ -418,8 +537,8 @@ export async function startFork(buyerId, sellerId, tokens) {
         const ui = page.locator('[aria-label="Base escrow"]')
         await ui.getByText(/Simulation only/).waitFor()
         await ui.getByText(/Example model/).waitFor()
-        await ui.locator('input').fill(key)
-        await ui.locator('button').click()
+        await ui.getByLabel('Job receipt').fill(key)
+        await ui.getByRole('button', { name: 'Check receipt' }).click()
         await ui.getByText(/credited · 2.00 USDC/).waitFor()
         assert.ok(
           await page.evaluate(

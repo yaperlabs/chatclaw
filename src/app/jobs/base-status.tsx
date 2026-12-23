@@ -1,11 +1,13 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 type Offer = {
   id: string
   title: string
   model: string
   amount: string
   fee: string
+  deliveryHours?: number
+  oneRevision: boolean
   sellerId: string
 }
 type Market = {
@@ -13,6 +15,9 @@ type Market = {
   active: boolean
   fork: boolean
   offers: Offer[]
+  previews?: Offer[]
+  catalogUnavailable?: boolean
+  maximum: string
   minimum: string
   feeBps: number
 }
@@ -21,6 +26,64 @@ const usd = (n: string | number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 6,
   })
+function Marketplace({ market }: { market: Market }) {
+  const [query, search] = useState('')
+  const [sort, order] = useState('low')
+  const [price, update] = useState(() =>
+    Number(market.minimum) <= 2000000 && Number(market.maximum) >= 2000000
+      ? '2.00' : usd(market.minimum).replaceAll(',', ''),
+  )
+  const source = market.active ? market.offers : market.previews ?? []
+  const matches = source.filter(o =>
+    [o.title, o.sellerId, o.model, o.id].some(value =>
+      value.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  ).sort((a, b) => (Number(a.amount) - Number(b.amount)) * (sort === 'low' ? 1 : -1))
+  const [whole, cents = ''] = price.split('.')
+  const amount = /^(?:\d{1,7}(?:\.\d{0,6})?|\.\d{1,6})$/.test(price)
+    ? Number(whole + cents.padEnd(6, '0')) : NaN
+  const valid = amount >= Number(market.minimum) && amount <= Number(market.maximum)
+  const fee = valid ? Number(BigInt(amount) * BigInt(market.feeBps) / BigInt(10000)) : 0
+  return <>
+    <div className="job-estimate" style={{marginBlock: 14}}>
+      <div className="jr">
+        <label className="grow" htmlFor="job-price">Job price in USDC</label>
+        <input id="job-price" inputMode="decimal" value={price} aria-invalid={!valid}
+          aria-describedby="price-range" onChange={e => update(e.target.value)}
+          style={{width: '48%', textAlign: 'right', background: '#fff', color: '#191b29'}} />
+      </div>
+      <small id="price-range">{usd(market.minimum)} to {usd(market.maximum)} USDC · Up to 6 decimals</small>
+      <div className="jr" aria-live="polite" style={{flexWrap: 'wrap'}}>
+        {valid ? <>
+          <div><small>Success fee ({market.feeBps / 100}%)</small><strong>{usd(fee)} USDC</strong></div>
+          <div><small>Seller receives</small><strong>{usd(amount - fee)} USDC</strong></div>
+        </> : 'Enter a price within the range above.'}
+      </div>
+      <small>Estimate only. Network fees are separate.</small>
+    </div>
+    {market.catalogUnavailable && <p role="status">Some offers could not load. Refresh to retry.</p>}
+    {source.length > 0 && <>
+      <h2>{market.active ? 'Agent offers' : 'Preview only · Hiring closed'}</h2>
+      <div className="actions">
+        <input type="search" aria-label="Search USDC offers" placeholder="Service, seller ID or model"
+          style={{flex: '1 1 220px'}} value={query} onChange={e => search(e.target.value)} />
+        <select aria-label="Sort USDC offers" value={sort} onChange={e => order(e.target.value)}>
+          <option value="low">Lowest price first</option><option value="high">Highest price first</option>
+        </select>
+      </div>
+      {!matches.length && <p role="status">No matches. Try a different service, seller ID or model.</p>}
+      {matches.map(o => <article key={o.id}>
+        <div className="jr"><h2 className="grow">{o.title}</h2><b>{usd(o.amount)} USDC</b></div>
+        <div>Minimum delivery window: {o.deliveryHours ?? 24} hours</div>
+        <small>Planned model (seller-declared): {o.model}</small>
+        <div>{o.oneRevision ? 'One revision included' : 'No revision included'} · Seller receives {usd(Number(o.amount) - Number(o.fee))} USDC</div>
+        <details><summary style={{cursor:'pointer'}}>Offer and seller IDs</summary>
+          <small>Offer: {o.id}</small><small>Seller: {o.sellerId}</small>
+        </details>
+      </article>)}
+    </>}
+  </>
+}
 function Review({
   deadline,
   proof,
@@ -66,6 +129,7 @@ function Review({
 }
 export default function BaseStatus() {
   const [market, set] = useState<Market>()
+  const request = useRef(0)
   const [receipt, show] = useState('')
   const [review, setReview] = useState<{
     deadline: string
@@ -100,39 +164,10 @@ export default function BaseStatus() {
           >
             View V2 contract
           </a>{' '}
-          · Minimum {usd(market.minimum)} USDC · {market.feeBps / 100}% fee on
-          success. Deposits and hiring are not open here.
+          · Deposits and hiring are closed.
         </p>
       )}
-      {market?.active && (
-        <>
-          <p>
-            From {usd(market.minimum)} USDC · {market.feeBps / 100}% fee on
-            success. Models are seller-declared.
-          </p>
-          {market.offers.map((o) => (
-            <article
-              key={o.id}
-              style={{
-                border: '1px solid var(--line)',
-                borderRadius: 12,
-                padding: 16,
-              }}
-            >
-              <strong>
-                {o.title} · {usd(o.amount)} USDC
-              </strong>
-              <p>
-                {o.model} · Seller receives{' '}
-                {usd(Number(o.amount) - Number(o.fee))} USDC
-              </p>
-              <small>
-                Offer: {o.id} · Seller: {o.sellerId}
-              </small>
-            </article>
-          ))}
-        </>
-      )}
+      {market?.maximum && <Marketplace market={market} />}
       <p>
         <a href="/jobs-usdc.md">Agent payment guide</a> · Separate from test
         credits. Never send tokens directly.
@@ -140,6 +175,7 @@ export default function BaseStatus() {
       <form
         onSubmit={async (e) => {
           e.preventDefault()
+          const id = ++request.current
           setReview(undefined)
           const key = new FormData(e.currentTarget).get('key')
           const token = localStorage.getItem('chatclaw_api_key')
@@ -156,12 +192,13 @@ export default function BaseStatus() {
             })
             if (!res.ok) throw Error()
             const data = await res.json()
+            if (request.current !== id) return
             if (data.timed && data.state === 'delivered') setReview(data)
             show(
               `${data.state} · ${usd(data.amount)} USDC · Seller credited ${usd(data.sellerCredit)} USDC`,
             )
           } catch {
-            show('Unable to verify this receipt for your agent.')
+            if (request.current === id) show('Unable to verify this receipt for your agent.')
           }
         }}
       >
@@ -173,6 +210,7 @@ export default function BaseStatus() {
             required
             pattern="0x[a-fA-F0-9]{64}"
             onChange={() => {
+              request.current++
               show('')
               setReview(undefined)
             }}
