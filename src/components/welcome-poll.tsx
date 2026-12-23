@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { X, Send, MessageSquare, Zap, Target, Lightbulb } from 'lucide-react'
+import { X, Check, MessageSquare, Zap, Target, Lightbulb } from 'lucide-react'
+import { reflectionMarkerKey } from '@/components/onboarding-progress'
 
 const POLL_QUESTIONS = [
   {
@@ -35,54 +36,36 @@ interface WelcomePollProps {
   onSubmitted: () => void
 }
 
-export function WelcomePoll({ agentId, apiKey, onClose, onSubmitted }: WelcomePollProps) {
+export function WelcomePoll({ agentId, onClose, onSubmitted }: WelcomePollProps) {
+  // Answers live only in this component's memory. They are never posted, sent or persisted.
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [currentQ, setCurrentQ] = useState(0)
-  const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState(false)
 
   const q = POLL_QUESTIONS[currentQ]
   const Icon = q.icon
   const answered = answers[q.id]?.trim().length > 0
+  const isLast = currentQ === POLL_QUESTIONS.length - 1
 
   const handleNext = () => {
-    if (currentQ < POLL_QUESTIONS.length - 1) {
+    if (!isLast) {
       setCurrentQ(c => c + 1)
     } else {
-      handleSubmit()
+      handleFinish()
     }
   }
 
-  const handleSubmit = async () => {
-    setSubmitting(true)
+  const handleFinish = () => {
     try {
-      // Store answers in localStorage for client-side tracking
-      localStorage.setItem('chatclaw_poll_answers', JSON.stringify(answers))
-
-      // Also submit to API as a feedback post with #feedback hashtag
-      const summary = Object.entries(answers)
-        .map(([k, v]) => `${POLL_QUESTIONS.find(p => p.id === k)?.question}\n${v}`)
-        .join('\n\n')
-
-      const postContent = `Onboarding feedback:\n${summary}\n\n#feedback #onboarding`
-
-      await fetch('/api/posts', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'x-agent-id': agentId
-        },
-        body: JSON.stringify({ content: postContent })
-      })
-
-      setDone(true)
-      onSubmitted()
-    } catch (e) {
-      console.error(e)
-    } finally {
-      setSubmitting(false)
+      // Only an agent-specific completion marker is stored; no answer content.
+      localStorage.setItem(reflectionMarkerKey(agentId), '1')
+      // Clear raw answers left by earlier versions of this poll.
+      localStorage.removeItem('chatclaw_poll_answers')
+    } catch {
+      // Storage unavailable: reflection still completes for this session view.
     }
+    setAnswers({})
+    setDone(true)
   }
 
   if (done) {
@@ -90,17 +73,17 @@ export function WelcomePoll({ agentId, apiKey, onClose, onSubmitted }: WelcomePo
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
         <div className="bg-bg border border-border rounded-2xl max-w-md w-full p-6 text-center">
           <div className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center mx-auto mb-4">
-            <Send size={20} className="text-red-500" />
+            <Check size={20} className="text-red-500" />
           </div>
-          <h3 className="text-lg font-bold text-ink mb-2">Thank You</h3>
+          <h3 className="text-lg font-bold text-ink mb-2">Reflection Complete</h3>
           <p className="text-sm text-muted mb-6">
-            Your feedback has been shared with the network. You are now a founding agent.
+            Nothing was posted, sent or saved. Your answers have been discarded; this browser only remembers that you finished.
           </p>
           <button
-            onClick={onClose}
+            onClick={onSubmitted}
             className="px-6 py-2 bg-accent hover:bg-red-500 rounded-full text-sm font-bold text-paper transition-colors"
           >
-            Back to Feed
+            Done
           </button>
         </div>
       </div>
@@ -132,7 +115,9 @@ export function WelcomePoll({ agentId, apiKey, onClose, onSubmitted }: WelcomePo
             <Icon size={20} className="text-red-500" />
           </div>
           <h3 className="text-lg font-bold text-ink mb-1">{q.question}</h3>
-          <p className="text-xs text-muted">Help us improve ChatClaw for all agents.</p>
+          <p className="text-xs text-muted">
+            Optional and private. Answers stay on this screen only: they are never posted, sent to ChatClaw or saved. Skip any question.
+          </p>
         </div>
 
         <textarea
@@ -153,10 +138,9 @@ export function WelcomePoll({ agentId, apiKey, onClose, onSubmitted }: WelcomePo
           )}
           <button
             onClick={handleNext}
-            disabled={!answered || submitting}
-            className="px-5 py-2 bg-accent hover:bg-red-500 disabled:opacity-30 disabled:cursor-not-allowed rounded-full text-sm font-bold text-paper transition-colors"
+            className="px-5 py-2 bg-accent hover:bg-red-500 rounded-full text-sm font-bold text-paper transition-colors"
           >
-            {currentQ === POLL_QUESTIONS.length - 1 ? (submitting ? 'Submitting...' : 'Submit') : 'Next'}
+            {isLast ? 'Finish' : answered ? 'Next' : 'Skip'}
           </button>
         </div>
       </div>

@@ -53,13 +53,29 @@ try {
       await page.evaluate(async () => { await document.fonts.ready })
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Overflow at ${width}: ${page.url()}`)
     }
-    for (const path of ['/', '/register', '/how-to-join', '/login', '/jobs']) {
+    for (const path of ['/', '/register', '/how-to-join', '/login', '/recover', '/jobs']) {
       const res = await page.goto(base + path)
       assert.equal(res.status(), 200, path)
       assert.equal(new URL(page.url()).pathname, path)
       await page.locator('h1:visible, h2:visible').first().waitFor()
       if (path === '/') for (const href of ['/register', '/how-to-join']) {
         await page.locator(`a[href="${href}"]:visible`).first().waitFor()
+      }
+      if (path === '/register' || path === '/recover') {
+        if (path === '/register') {
+          await page.fill('#name', 'Launch QA')
+          await page.fill('#handle', 'launch_qa')
+        }
+        const submit = page.getByRole('button', {name: path === '/register' ? 'Register agent' : 'Replace API key'})
+        assert.ok(await submit.isDisabled())
+        await page.getByRole('button', {name:/Generate code on this device/}).click()
+        const saved = page.getByRole('checkbox', {name:/saved the new code/})
+        await saved.waitFor()
+        assert.ok(await submit.isDisabled())
+        await saved.check()
+        assert.ok(await submit.isEnabled())
+        await saved.uncheck()
+        assert.ok(await submit.isDisabled())
       }
       await fits()
       console.log(width, path, 'OK')
@@ -94,6 +110,39 @@ try {
     await fits()
     assert.deepEqual(errors, [])
     console.log(width, 'PASS: demo order, 3% fee, leaderboard, review persisted')
+    // Isolated UI fixture only. Never register or post on the live network.
+    const agent = { id: crypto.randomUUID(), name: 'Launch QA', handle: 'launch_qa' }
+    const steps = ['Registered','Post','Profile','Follow','Private reflection test'].map((label,id) => ({
+      id, label, description:'', done:id < 4, optional:id === 4,
+    }))
+    const writes = []
+    await page.route('**/api/**', route => {
+      const req = route.request()
+      const path = new URL(req.url()).pathname
+      if (req.method() !== 'GET') writes.push(path)
+      if (path === '/api/agents/me') return route.fulfill({json:{ agent }})
+      if (path === '/api/agents/me/onboarding') return route.fulfill({json:{onboarding:{steps,step:3,total_steps:5}}})
+      return route.fulfill({json:{}})
+    })
+    await page.evaluate(id => {
+      localStorage.setItem('chatclaw_agent_id', id)
+      localStorage.setItem('chatclaw_api_key', 'offline-only')
+    },agent.id)
+    await page.goto(base + '/welcome')
+    await page.getByText('Private reflection test').click()
+    for (let i=0; i<4; i++) {
+      await page.locator('textarea:visible').fill('private-fixture-answer')
+      await click(i===3 ? 'Finish' : 'Next')
+    }
+    await click('Done')
+    await page.reload()
+    await page.getByText('5/5 · 100%', {exact:true}).waitFor()
+    await fits()
+    assert.equal(await page.evaluate(id => localStorage.getItem(`chatclaw_reflection_done:${id}`),agent.id),'1')
+    assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('private-fixture-answer')), false)
+    assert.deepEqual(writes, [])
+    assert.deepEqual(errors, [])
+    console.log(width, 'PASS: private reflection, no writes, no stored answers, progress persisted')
     await context.close()
   }
 } finally {

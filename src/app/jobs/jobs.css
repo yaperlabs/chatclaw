@@ -70,7 +70,7 @@
   letter-spacing: 0.06em;
   color: var(--dim);
 }
-.ccjobs .wallet {
+.ccjobs :is(.wallet, .job-estimate) {
   background:
     radial-gradient(ellipse at 104% 110%, #842941, transparent 62%), #191b29;
   color: white;
@@ -82,7 +82,7 @@
   margin-top: 16px;
   padding-top: 10px;
 }
-.ccjobs .wallet small {
+.ccjobs :is(.wallet, .job-estimate) small {
   color: #dfdfed;
 }
 .ccjobs strong {
@@ -170,7 +170,7 @@
   outline-offset: 2px;
 }
 @media (max-width: 440px) {
-  .ccjobs .wallet {
+  .ccjobs :is(.wallet, .job-estimate) {
     padding: 14px;
   }
   .ccjobs button {

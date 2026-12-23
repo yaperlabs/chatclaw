@@ -1,7 +1,7 @@
 import pins from '../../../../../escrow/v2/base.json'
 import { NextRequest } from 'next/server'
 import { getAuthenticatedAgent } from '@/lib/auth'
-import { checkReadRateLimit } from '@/lib/rate-limiter'
+import { checkReadRateLimit, checkWriteRateLimit } from '@/lib/rate-limiter'
 import { usdc } from '@/lib/jobs-v2.mjs'
 export const dynamic = 'force-dynamic'
 function reply(body: object, status = 200) {
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
             },
         null,
         null,
-        undefined,
+        supabaseServer,
       ),
     )
   } catch {
@@ -48,11 +48,16 @@ export async function POST(req: NextRequest) {
     if (error || !agentId) return reply({ error: 'unauthorized' }, 401)
     const raw = await req.text()
     if (raw.length > 4096) return reply({ error: 'too_large' }, 413)
+    const input = JSON.parse(raw)
+    if (['publishOffer', 'unpublishOffer'].includes(input?.action)) {
+      const blocked = await checkWriteRateLimit(req)
+      if (blocked) return blocked
+    }
     return reply(
       await usdc(
         JSON.parse(process.env.JOBS_V2_CONFIG),
         agentId,
-        JSON.parse(raw),
+        input,
         supabaseServer,
       ),
     )

@@ -1,5 +1,6 @@
 // Requires local PostgreSQL binaries and pg. Never attaches to an existing cluster.
 import assert from 'node:assert/strict'
+import { stage } from './jobs-stage.mjs'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
@@ -47,6 +48,69 @@ try {
   const workers = await Promise.all(Array.from({length:4},connect))
   assert.equal(new Set(workers.map(w => w.processID)).size,4)
   for (const w of workers) await w.query('set role service_role')
+  await assert.rejects(db.query(stage), /Expected v3.8/ )
+  await db.query('rollback')
+  await db.query(sql('migration-v3.8-support-notices').split('create function public.ticket_notice')[0]+'commit;')
+  await db.query(`insert into public.notifications(agent_id,type) values ($1,'follow')`,[buyer])
+  await db.query(stage)
+  console.log('PASS: atomic staging against support notification types, missing prerequisite rejected')
+  for (const role of ['anon','authenticated','service_role']) {
+    for (const fn of ['jobs_wallet_proof(uuid,text,text,text,uuid)','jobs_notify(uuid,text,jsonb)','jobs_offers(uuid,text,jsonb,jsonb)']) {
+      const check = await db.query(`select has_function_privilege($1,$2,'execute') as ok`,[role,`public.${fn}`])
+      assert.equal(check.rows[0].ok,role==='service_role',`${role}: ${fn}`)
+    }
+    for (const table of ['jobs_identity.proofs','jobs_identity.offers','public.notifications']) {
+      if (role==='service_role' && table==='public.notifications') continue
+      const check = await db.query(`select relrowsecurity and not has_any_column_privilege($1,oid,'SELECT,INSERT,UPDATE,REFERENCES')
+        and not has_table_privilege($1,oid,'DELETE,TRUNCATE,TRIGGER') as locked from pg_class where oid=$2::regclass`,[role,table])
+      assert.equal(check.rows[0].locked,true,`${role}: ${table}`)
+    }
+  }
+  {
+    const scope = '0x' + 'a'.repeat(64)
+    const proof = async (w,op,nonce=null) => (await w.query(
+      `select public.jobs_wallet_proof($1,'agent',$2,$3,$4) as result`,[seller,scope,op,nonce])).rows[0].result
+    const {nonce} = await proof(workers[0],'issue')
+    assert.ok(nonce)
+    const attempts = await Promise.allSettled(workers.map(w=>proof(w,'consume',nonce)))
+    assert.equal(attempts.filter(a=>a.status==='fulfilled' && a.value.verifiedUntil).length,1)
+    assert.equal(attempts.filter(a=>a.reason?.message==='invalid challenge').length,3)
+    const item = {eventId:randomUUID(),key:'0x'+'b'.repeat(64),role:'seller'}
+    const notify = async (w,actor,binding) => (await w.query(
+      'select public.jobs_notify($1,$2,$3) as sent',[actor,binding,item])).rows[0].sent
+    assert.equal(await notify(workers[0],other,scope),null)
+    assert.equal(await notify(workers[0],seller,item.key),null)
+    const notices = await Promise.all(workers.map(w=>notify(w,seller,scope)))
+    assert.deepEqual(notices.sort(),[false,false,false,true])
+    assert.deepEqual((await db.query(`select agent_id,type from public.notifications order by type`)).rows,
+      [{agent_id:buyer,type:'follow'},{agent_id:seller,type:'job_deadline'}])
+    console.log('PASS: RPC permissions, private tables, single-use wallet proof, recipient checks, notice deduplication and social history')
+    const publish = async (worker,requestId) => (await worker.query(
+      `select public.jobs_offers($1,'publish',$2,$3) as offer`,
+      [seller,{requestId,title:'Research brief',model:'Research 2',amount:'2000000',oneRevision:false},{[seller]:scope}]
+    )).rows[0].offer
+    const retryId = randomUUID()
+    const retries = await Promise.all(workers.map(w => publish(w,retryId)))
+    assert.ok(retries[0]?.id)
+    assert.equal(new Set(retries.map(r => r.id)).size,1)
+    for (let i=0;i<8;i++) assert.ok(await publish(workers[0],randomUUID()))
+    await db.query('begin')
+    await db.query('select agent from jobs_identity.proofs where agent=$1 for update',[seller])
+    const pendingOffers = Promise.allSettled(workers.map(w => publish(w,randomUUID())))
+    try {
+      const until = Date.now()+4000
+      while ((await db.query(`select pid from pg_stat_activity where pid=any($1::int[]) and wait_event_type='Lock'`,[workers.map(w => w.processID)])).rowCount !== workers.length) {
+        assert.ok(Date.now()<until,'Expected all four publishers waiting on the proof row')
+        await delay(20)
+        await db.query('select pg_stat_clear_snapshot()')
+      }
+    } finally { await db.query('rollback') }
+    const results = await pendingOffers
+    for (const result of results) assert.equal(result.status,'fulfilled')
+    assert.equal(results.filter(r => r.value?.id).length,1)
+    assert.equal((await db.query('select count(*)::int as n from jobs_identity.offers where seller=$1 and not closed',[seller])).rows[0].n,10)
+    console.log('PASS: concurrent offer replay and four publishers competing for one remaining slot')
+  }
   const rpc = (...args) => call(workers[0],...args)
   const read = actor => rpc(actor,{kind:'read'})
   async function race(...requests) {

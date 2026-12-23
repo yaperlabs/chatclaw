@@ -19,6 +19,11 @@ await db.exec(await readFile('supabase/migration-v3.1-job-model.sql','utf8'))
 await db.exec(await readFile('supabase/migration-v3.4-jobs-wallet.sql','utf8'))
 await db.exec('create table posts(id uuid primary key);'+(await readFile('supabase/schema.sql','utf8')).match(/create table notifications [\s\S]*?\);/)[0])
 await db.exec(await readFile('supabase/migration-v3.5-jobs-notices.sql','utf8'))
+await db.exec(await readFile('supabase/migration-v3.6-jobs-offers.sql','utf8'))
+for(const role of ['anon','authenticated','service_role']) {
+  const {rows}=await db.query("select has_function_privilege($1::name,'public.jobs_offers(uuid,text,jsonb,jsonb)','execute') as ok",[role])
+  assert.equal(rows[0].ok,role==='service_role')
+}
 await db.exec('grant select on notifications to service_role')
 for(const role of ['anon','authenticated']) assert.equal((await db.query("select has_function_privilege($1::name,'public.jobs_notify(uuid,text,jsonb)','execute') as ok",[role])).rows[0].ok,false)
 for(const role of ['anon','authenticated']) assert.equal((await db.query("select has_function_privilege($1::name,'public.jobs_wallet_proof(uuid,text,text,text,uuid)','execute') as ok",[role])).rows[0].ok,false)
@@ -54,6 +59,13 @@ const fixture = createServer(async (req, res) => {
       if (id) return res.end(JSON.stringify({ id }))
       if ([...tokens.values()].includes(q.get('id')?.slice(3)))
         return res.end(JSON.stringify({ status: 'active' }))
+    }
+    if (pathname === '/rest/v1/rpc/jobs_offers' && req.method === 'POST') {
+      let raw = ''
+      for await (const chunk of req) raw += chunk
+      const {p_actor,p_op,p_input,p_scopes}=JSON.parse(raw)
+      const result=await db.query('select public.jobs_offers($1,$2,$3,$4) as data',[p_actor,p_op,p_input,p_scopes])
+      return res.end(JSON.stringify(result.rows[0].data))
     }
     if (pathname === '/rest/v1/rpc/jobs_wallet_proof' && req.method === 'POST') {
       let raw = ''

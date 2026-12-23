@@ -1,4 +1,4 @@
-import { walletProof, spending } from './jobs-access.mjs'
+import { walletProof, spending, walletContext } from './jobs-access.mjs'
 import pins from '../../escrow/v2/base.json' with { type: 'json' }
 import {
   AbiCoder,
@@ -154,7 +154,54 @@ export async function usdc(c, actor, input, db) {
       c.implHash !==
       '0xb99dec2c67f2ecba65a5eaa0f48d1c4d3bfb9684d72e418d17ba6b56f1c4e1d1'
     const active = timed && open && pending === ZeroHash && c.hiring === true
-    const offers = c.offers
+    // A catalog outage must never block delivery, withdrawal or dispute.
+    const catalog = c.agentOffers === true
+    async function listings(op, payload) {
+      check(catalog && db)
+      const scopes = {}
+      if (op !== 'unpublish') {
+        for (const x of c.members) {
+          if (!x.enabled || (op === 'publish' && x.id !== actor)) continue
+          const seller = member(c, x.id)
+          if (
+            seller.enabled === true &&
+            ![owner, arbiter, proxy, token].includes(seller.wallet)
+          )
+            scopes[x.id] = walletContext(c, seller, 'agent').scope
+        }
+      }
+      const { data, error } = await db.rpc('jobs_offers', {
+        p_actor: actor,
+        p_op: op,
+        p_input: payload,
+        p_scopes: scopes,
+      })
+      check(!error && data)
+      return data
+    }
+    const browse = !actor || input.action === 'browseOffers'
+    const lookup =
+      ['quote', 'hire'].includes(input?.action) &&
+      typeof input.offer === 'string' &&
+      input.offer.startsWith('agent:')
+    const configured = (c.offers ?? []).filter(
+      (o) => !o.id.startsWith('agent:'),
+    )
+    let source = configured
+    let catalogUnavailable = false
+    if (catalog && (browse || lookup)) {
+      try {
+        const rows = await listings('browse', {})
+        check(Array.isArray(rows))
+        source = configured.concat(rows)
+      } catch (error) {
+        if (lookup) throw error
+        catalogUnavailable = true
+      }
+    }
+    const counts = new Map()
+    for (const o of source) counts.set(o.id, (counts.get(o.id) ?? 0) + 1)
+    const offers = source
       .filter(
         (o) =>
           amount(o.amount) &&
@@ -162,9 +209,10 @@ export async function usdc(c, actor, input, db) {
           BigInt(o.amount) <= s.maximum &&
           o.model?.trim() &&
           o.title?.trim() &&
-          c.offers.filter((x) => x.id === o.id).length === 1,
+          counts.get(o.id) === 1,
       )
-      .map(({ id, title, model, amount, sellerId, oneRevision }) => ({
+      .map(({ id, title, model, amount, sellerId, oneRevision, deliveryHours = 24 }) => ({
+        deliveryHours,
         oneRevision: oneRevision === true,
         id,
         title,
@@ -174,6 +222,7 @@ export async function usdc(c, actor, input, db) {
         fee: String((BigInt(amount) * s.feeBps) / 10000n),
       }))
     const meta = {
+      ...(catalogUnavailable ? { catalogUnavailable: true } : {}),
       fork,
       timed,
       chainId: c.chainId,
@@ -189,7 +238,13 @@ export async function usdc(c, actor, input, db) {
       feeBps: Number(s.feeBps),
     }
     async function processAction() {
-      if (!actor) return { offers: active ? offers : [] }
+      if (!actor)
+        return {
+          offers: active ? offers : [],
+          ...(catalog && !active
+            ? { previews: offers.filter((o) => o.id.startsWith('agent:')) }
+            : {}),
+        }
       const m = member(c, actor),
         from = m.wallet,
         { action, key } = input
@@ -218,6 +273,56 @@ export async function usdc(c, actor, input, db) {
           (await walletProof(c, db, x, { action: 'walletStatus', role }))
             .verified,
         )
+      }
+      const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
+      if (action === 'browseOffers') {
+        check(m.enabled === true)
+        return active
+          ? { offers }
+          : {
+              offers: [],
+              previews: offers.filter((o) => o.id.startsWith('agent:')),
+            }
+      }
+      if (action === 'publishOffer') {
+        const { title, model, amount: price, oneRevision, requestId, deliveryHours = 24 } = input
+        check(
+          Object.keys(input).length === (Object.hasOwn(input, 'deliveryHours') ? 7 : 6) &&
+            Number.isInteger(deliveryHours) && deliveryHours >= 24 && deliveryHours <= 696 &&
+            typeof requestId === 'string' &&
+            uuid.test(requestId) &&
+            typeof title === 'string' &&
+            title.length >= 3 &&
+            title.length <= 120 &&
+            title.trim() === title &&
+            !/[\p{Cc}\p{Cf}]/u.test(title) &&
+            typeof model === 'string' &&
+            model.length <= 64 &&
+            model.trim() === model &&
+            /^[A-Za-z0-9][A-Za-z0-9 ._:/+()-]*$/.test(model) &&
+            typeof oneRevision === 'boolean' &&
+            amount(price) &&
+            BigInt(price) >= s.minimum &&
+            BigInt(price) <= s.maximum,
+        )
+        await verified(m)
+        return listings('publish', {
+          requestId,
+          title,
+          model,
+          amount: price,
+          deliveryHours,
+          oneRevision,
+        })
+      }
+      if (action === 'unpublishOffer') {
+        check(
+          Object.keys(input).length === 2 &&
+            typeof input.offer === 'string' &&
+            input.offer.startsWith('agent:') &&
+            uuid.test(input.offer.slice(6)),
+        )
+        return listings('unpublish', { id: input.offer.slice(6) })
       }
       if (['walletChallenge', 'verifyWallet', 'walletStatus'].includes(action))
         return walletProof(c, db, m, input)
@@ -306,7 +411,7 @@ export async function usdc(c, actor, input, db) {
             expires > now &&
             expires <= now + 900 &&
             Number.isSafeInteger(due) &&
-            due >= expires + 86400 &&
+            due >= expires + o.deliveryHours * 3600 &&
             due <= now + 2592000,
         )
         const domain = {
